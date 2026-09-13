@@ -19,6 +19,12 @@ REQUIRED_MARKERS = {
         "ghost.simulate_one_tick()",
         "ghost.free()",
     ],
+    "controllers/SimulationProbe.gd": [
+        "simulation_capability",
+        "simulation_adapter.capability",
+        "safety_gate.evaluate",
+        "set_simulation_capability",
+    ],
     "controllers/AiController.gd": [
         "safety_gate.evaluate",
         "player_actionable",

@@ -29,3 +29,9 @@ PYTHONPATH=src/ai python tools/analyze_telemetry.py /path/to/decisions.jsonl
 ```
 
 The report contains match count, P1/P2/draw win rates, decisions per player, action frequencies, average decisions per match, average end tick, and a breakdown by difficulty profile.
+
+## Simulation capability probe
+
+`debug.simulation_probe` defaults to `true`. On a local match attach, YOMI Neural runs only the native simulation adapter's contract checks; it does **not** simulate a candidate or mutate the match. The overlay shows `Ghost sim: ready` when the runtime contract is present, otherwise it shows the blocking reason. The same result is written as a `simulation_capability` JSONL event with the individual checks.
+
+This is the first piece of evidence to collect for issue #1/#2 during the real YOMI 1.10.x smoke test.

@@ -1,6 +1,8 @@
 extends CanvasLayer
 
 var label: Label = null
+var last_snapshot := {}
+var simulation_capability := {}
 
 
 func _ready() -> void:
@@ -14,14 +16,30 @@ func _ready() -> void:
 
 
 func update_snapshot(snapshot: Dictionary) -> void:
+	last_snapshot = snapshot.duplicate(true)
+	_render()
+
+
+func set_simulation_capability(snapshot: Dictionary) -> void:
+	simulation_capability = snapshot.duplicate(true)
+	_render()
+
+
+func _render() -> void:
 	if label == null:
 		return
+	var snapshot = last_snapshot
 	var lines = ["YOMI NEURAL — LOCAL AI ACTIVE"]
 	lines.append("State: %s" % str(snapshot.get("state", "waiting")))
 	if snapshot.has("selected"):
 		lines.append("Selected: %s" % str(snapshot["selected"]))
 	if snapshot.has("reason"):
 		lines.append("Gate: %s" % str(snapshot["reason"]))
+	if not simulation_capability.empty():
+		lines.append("Ghost sim: %s — %s" % [
+			"ready" if bool(simulation_capability.get("supported", false)) else "blocked",
+			str(simulation_capability.get("reason", "unknown")),
+		])
 	var prediction = snapshot.get("opponent_prediction", {})
 	if prediction is Dictionary and not prediction.empty():
 		lines.append("Opponent: atk %.0f%% block %.0f%% move %.0f%% grab %.0f%%" % [

@@ -12,7 +12,7 @@ const DEFAULT_CONFIG := {
 			"meter": 0.15
 		}
 	},
-	"debug": {"overlay": true, "telemetry": true, "log_level": "INFO"},
+	"debug": {"overlay": true, "telemetry": true, "simulation_probe": true, "log_level": "INFO"},
 	"multiplayer": {
 		"network_control_enabled": false,
 		"experimental_private_matches_only": true
@@ -20,6 +20,7 @@ const DEFAULT_CONFIG := {
 }
 
 var controller = null
+var simulation_probe = null
 var overlay = null
 var config := {}
 
@@ -39,6 +40,9 @@ func _ready() -> void:
 	controller = load(_base_dir() + "/controllers/AiController.gd").new()
 	add_child(controller)
 	controller.configure(config, overlay)
+	simulation_probe = load(_base_dir() + "/controllers/SimulationProbe.gd").new()
+	add_child(simulation_probe)
+	simulation_probe.configure(config, overlay)
 	print("YOMI Neural 0.0.1 loaded; network control is disabled")
 
 
