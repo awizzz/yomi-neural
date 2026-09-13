@@ -1,0 +1,12 @@
+{
+  "name": "YomiNeural",
+  "friendly_name": "YOMI Neural",
+  "description": "Offline/local AI controller research mod.",
+  "author": "awizzz",
+  "version": "0.0.1",
+  "link": "",
+  "id": "YomiNeural",
+  "overwrites": false,
+  "requires": [""],
+  "priority": 0
+}

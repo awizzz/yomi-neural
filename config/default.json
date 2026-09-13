@@ -1,0 +1,31 @@
+{
+  "ai": {
+    "policy": "heuristic",
+    "difficulty": "strong",
+    "think_time_ms": 350,
+    "max_depth": 2,
+    "beam_width": 12,
+    "seed": 1337,
+    "weights": {
+      "hp_delta": 1.0,
+      "damage": 1.2,
+      "risk": 1.1,
+      "distance": 0.15,
+      "meter": 0.15,
+      "burst": 0.3,
+      "kill": 8.0,
+      "combo": 0.45,
+      "frame_advantage": 0.08
+    },
+    "controlled_player": "p2"
+  },
+  "debug": {
+    "overlay": true,
+    "telemetry": true,
+    "log_level": "INFO"
+  },
+  "multiplayer": {
+    "network_control_enabled": false,
+    "experimental_private_matches_only": true
+  }
+}

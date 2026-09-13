@@ -1,0 +1,8 @@
+; Development helper project for opening the mod scripts with Godot 3.5.x.
+config_version=4
+
+[application]
+config/name="YOMI Neural Mod Dev"
+
+[rendering]
+quality/driver/driver_name="GLES2"

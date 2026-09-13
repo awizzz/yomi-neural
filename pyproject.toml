@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yomi-neural"
+version = "0.0.1"
+description = "Local-first AI controller research mod for Your Only Move Is HUSTLE"
+requires-python = ">=3.10"
+license = {text = "MIT"}
+authors = [{name = "awizzz"}]
+dependencies = []
+
+[tool.setuptools]
+package-dir = {"" = "src/ai"}
+
+[tool.setuptools.packages.find]
+where = ["src/ai"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
