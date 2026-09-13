@@ -1,0 +1,24 @@
+# Status
+
+This file distinguishes implemented code from behavior that has been validated in the game.
+
+| Capability | Implemented | Offline tested | In-game tested |
+| --- | --- | --- | --- |
+| Normalized Python state model | yes | yes | n/a |
+| Random policy | yes | yes | no |
+| Heuristic policy | yes | yes | no |
+| Opponent frequency model | yes | yes | no |
+| Expectimax interface | yes | yes | no simulator yet |
+| GDScript state extraction | yes | static/review only | no |
+| Dynamic action enumeration | yes | static/review only | no |
+| Native action submission | yes | static/review only | no |
+| Debug overlay | yes | static/review only | no |
+| JSONL telemetry | yes | static/review only | no |
+| Network safety gate | yes | regression tested in Python; GDScript checked by validator | no |
+| Sandbox simulation | no | no | no |
+| DI optimizer | no | no | no |
+| Combo optimizer | no | no | no |
+| AI vs AI automation | no | no | no |
+| Private consented multiplayer | deliberately disabled | yes (deny path) | no |
+
+A `v0.1.0` release should not be cut until the core loop is smoke-tested inside YOMI Hustle 1.10.x and the README status table can be updated from evidence.

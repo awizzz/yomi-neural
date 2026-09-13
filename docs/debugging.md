@@ -1,0 +1,21 @@
+# Debugging
+
+Enable `debug.overlay` to show the controller state, selected move and top candidate scores. The header reads `YOMI NEURAL — LOCAL AI ACTIVE` when the overlay is present.
+
+Decision telemetry is appended to:
+
+```text
+user://yomi_neural/telemetry/decisions.jsonl
+```
+
+Each line records the Unix timestamp, game tick, controlled player, selected action, candidate scores and whether the native action hook accepted the decision.
+
+Useful failure states:
+
+- `waiting_for_game`: `Global.current_game` is not available yet;
+- `blocked`: the safety gate detected a network peer or missing runtime context;
+- `incompatible`: expected game signal is missing;
+- `no_actions`: action-button nodes were not found or no buttons were enabled;
+- `apply_failed`: the fighter exposed neither supported native application path.
+
+When a YOMI update breaks integration, verify the current game's signal names and action-button nodes before changing policy code.
