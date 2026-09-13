@@ -153,7 +153,7 @@ func _decide_for_player(player_id: String, fighter) -> void:
 	var selected = policy.choose(state, actions, prediction)
 	if selected.empty():
 		return
-	var result = action_applier.apply(selected, fighter)
+	var result = action_applier.apply(selected, fighter, buttons)
 	var event = {
 		"type": "decision",
 		"timestamp": OS.get_unix_time(),
