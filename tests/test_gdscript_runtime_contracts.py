@@ -32,14 +32,18 @@ def test_singleplayer_default_controls_player_one() -> None:
     assert '"controlled_player": "p1"' in default_config
 
 
-def test_live_actions_use_yomi_turn_submission_path() -> None:
+def test_live_actions_select_native_button_before_submission() -> None:
     controller = CONTROLLER.read_text(encoding="utf-8")
     applier = ACTION_APPLIER.read_text(encoding="utf-8")
 
     assert "action_applier.apply(selected, fighter, buttons)" in controller
-    assert "has_method(\"on_action_submitted\")" in applier
+    assert 'has_method("on_action_selected")' in applier
+    assert 'action_buttons.call("on_action_selected", action_name, button)' in applier
+    assert 'current_button.call("get_data")' in applier
+    assert 'action_buttons.call("get_extra")' in applier
     assert 'action_buttons.call("on_action_submitted", action_name, data, extra)' in applier
-    assert '"path": "action_buttons.on_action_submitted"' in applier
+    assert 'action_buttons.set("locked_in", true)' in applier
+    assert '"path": "action_buttons.select_then_submit"' in applier
 
 
 def test_ai_vs_ai_serializes_only_active_turn_panels() -> None:
