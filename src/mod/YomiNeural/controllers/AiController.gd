@@ -15,6 +15,7 @@ var opponent_model = null
 var telemetry = null
 var overlay = null
 var last_status := {}
+var last_decision_signature := {}
 
 
 func configure(next_config: Dictionary, debug_overlay) -> void:
@@ -25,7 +26,9 @@ func configure(next_config: Dictionary, debug_overlay) -> void:
 	state_extractor = load(_base_dir() + "/../core/StateExtractor.gd").new()
 	action_enumerator = load(_base_dir() + "/../core/ActionEnumerator.gd").new()
 	action_applier = load(_base_dir() + "/../core/ActionApplier.gd").new()
-	policy = load(_base_dir() + "/../ai/HeuristicPolicy.gd").new()
+	var policy_name = str(config.get("ai", {}).get("policy", "heuristic"))
+	var policy_path = "/../ai/RandomPolicy.gd" if policy_name == "random" else "/../ai/HeuristicPolicy.gd"
+	policy = load(_base_dir() + policy_path).new()
 	policy.configure(config.get("ai", {}))
 	opponent_model = load(_base_dir() + "/../ai/OpponentModel.gd").new()
 	telemetry = load(_base_dir() + "/../telemetry/Telemetry.gd").new()
@@ -68,15 +71,29 @@ func _on_player_actionable() -> void:
 		attached = false
 		_publish({"state": "blocked", "reason": gate.get("reason", "safety gate")})
 		return
-	var fighter = game.p1 if controlled_player == "p1" else game.p2
+	for player_id in _controlled_players():
+		_decide_for_player(player_id)
+
+
+func _decide_for_player(player_id: String) -> void:
+	var fighter = game.p1 if player_id == "p1" else game.p2
 	if not _fighter_actionable(fighter):
 		return
-	var buttons = action_enumerator.find_for_player(get_tree(), controlled_player)
+	var buttons = action_enumerator.find_for_player(get_tree(), player_id)
 	var actions = action_enumerator.enumerate(buttons, fighter)
 	if actions.empty():
-		_publish({"state": "no_actions", "reason": "no enabled action buttons found"})
+		_publish({"state": "no_actions", "reason": "no enabled action buttons found", "player": player_id})
 		return
 	var state = state_extractor.build(game, fighter)
+	var signature = "%s:%s:%s:%s" % [
+		player_id,
+		str(state.get("tick", 0)),
+		str(state.get("frame", 0)),
+		str(state.get("self", {}).get("current_state", "")),
+	]
+	if str(last_decision_signature.get(player_id, "")) == signature:
+		return
+	last_decision_signature[player_id] = signature
 	var selected = policy.choose(state, actions)
 	if selected.empty():
 		return
@@ -84,7 +101,7 @@ func _on_player_actionable() -> void:
 	var event = {
 		"timestamp": OS.get_unix_time(),
 		"tick": state.get("tick", 0),
-		"player": controlled_player,
+		"player": player_id,
 		"selected": selected.get("name", ""),
 		"candidates": selected.get("candidates", []),
 		"applied": result.get("applied", false),
@@ -93,10 +110,19 @@ func _on_player_actionable() -> void:
 	telemetry.emit(event)
 	_publish({
 		"state": "decision_applied" if result.get("applied", false) else "apply_failed",
+		"player": player_id,
 		"selected": selected.get("name", ""),
 		"candidates": selected.get("candidates", []),
 		"reason": result.get("error", "offline/local"),
 	})
+
+
+func _controlled_players() -> Array:
+	if controlled_player == "both":
+		return ["p1", "p2"]
+	if controlled_player == "p1":
+		return ["p1"]
+	return ["p2"]
 
 
 func _fighter_actionable(fighter) -> bool:

@@ -18,7 +18,7 @@ This file distinguishes implemented code from behavior that has been validated i
 | Sandbox simulation | no | no | no |
 | DI optimizer | no | no | no |
 | Combo optimizer | no | no | no |
-| AI vs AI automation | no | no | no |
+| AI vs AI local control (`controlled_player=both`) | yes | structural checks | no |
 | Private consented multiplayer | deliberately disabled | yes (deny path) | no |
 
 A `v0.1.0` release should not be cut until the core loop is smoke-tested inside YOMI Hustle 1.10.x and the README status table can be updated from evidence.

@@ -6,7 +6,7 @@ The repository default is `config/default.json`. The Godot mod also accepts a us
 user://yomi_neural/config.json
 ```
 
-Current AI knobs include policy name, difficulty label, think-time/search placeholders, seed and heuristic weights. The GDScript controller currently uses the heuristic weights and `controlled_player`; the deeper-search fields are reserved for later policies.
+Current AI knobs include policy name (`random` or `heuristic`), `controlled_player` (`p1`, `p2` or `both`), difficulty label, think-time/search placeholders, seed and heuristic weights. The GDScript controller currently uses the heuristic weights and `controlled_player`; the deeper-search fields are reserved for later policies.
 
 The multiplayer section is constrained:
 

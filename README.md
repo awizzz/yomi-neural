@@ -13,8 +13,9 @@ What exists in `main`:
 - action application through `BaseChar.on_action_selected()` with the native `action_selected` signal as fallback;
 - fail-closed network safety gate;
 - deterministic random and heuristic policies in the Python reference core;
-- a GDScript heuristic policy used by the mod;
+- random and heuristic GDScript policies selectable by configuration;
 - smoothed opponent-action statistics;
+- local single-AI or AI-vs-AI control via `controlled_player: p1`, `p2` or `both`;
 - JSONL decision telemetry;
 - an in-game debug overlay;
 - offline unit tests and a small benchmark harness;
