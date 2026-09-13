@@ -42,6 +42,21 @@ def test_live_actions_use_yomi_turn_submission_path() -> None:
     assert '"path": "action_buttons.on_action_submitted"' in applier
 
 
+def test_ai_vs_ai_serializes_only_active_turn_panels() -> None:
+    controller = CONTROLLER.read_text(encoding="utf-8")
+    applier = ACTION_APPLIER.read_text(encoding="utf-8")
+
+    assert "var pending_players := []" in controller
+    assert "func _queue_decision(player_id: String)" in controller
+    assert "func _drain_pending_decisions()" in controller
+    assert 'yield(get_tree(), "idle_frame")' in controller
+    assert 'return bool(_read(buttons, "active", false))' in controller
+    assert "_queue_if_actionable(\"p1\")" in controller
+    assert "_queue_if_actionable(\"p2\")" in controller
+    assert 'action_buttons.get("active") != true' in applier
+    assert '"action panel inactive"' in applier
+
+
 def test_native_action_metadata_drives_tactical_categories() -> None:
     enumerator = ACTION_ENUMERATOR.read_text(encoding="utf-8")
     policy = HEURISTIC_POLICY.read_text(encoding="utf-8")
