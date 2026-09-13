@@ -54,6 +54,7 @@ func apply_runtime_settings(settings: Dictionary) -> void:
 	controlled_player = str(ai_config.get("controlled_player", "p1"))
 	_create_policy()
 	last_decision_signature = {}
+	_disable_native_dummy_for_controlled()
 	_publish({
 		"state": "configured",
 		"reason": "waiting for Start AI",
@@ -66,7 +67,9 @@ func apply_runtime_settings(settings: Dictionary) -> void:
 func set_ai_enabled(value: bool) -> void:
 	ai_enabled = value
 	last_decision_signature = {}
-	if not ai_enabled:
+	if ai_enabled:
+		_disable_native_dummy_for_controlled()
+	else:
 		pending_players = []
 	_publish({
 		"state": "armed" if ai_enabled else "paused",
@@ -80,16 +83,16 @@ func set_ai_enabled(value: bool) -> void:
 func resume_current_turn() -> void:
 	if not ai_enabled or game == null or not is_instance_valid(game):
 		return
+	_disable_native_dummy_for_controlled()
 	# The setup panel can be confirmed after GameHooks.player_actionable already
-	# fired. Resume only panels that YOMI currently marks active; submitting to
-	# an inactive panel can corrupt UILayer.turns_taken in AI-vs-AI.
+	# fired. Resume only panels that YOMI currently marks active.
 	if controlled_player in ["p1", "both"]:
 		_queue_if_actionable("p1")
 	if controlled_player in ["p2", "both"]:
 		_queue_if_actionable("p2")
 
 
-func on_game_started(next_game, _match_data: Dictionary = {}) -> void:
+func on_game_started(next_game, match_data: Dictionary = {}) -> void:
 	if next_game == null or not is_instance_valid(next_game):
 		return
 	var next_id = int(next_game.get_instance_id())
@@ -107,6 +110,7 @@ func on_game_started(next_game, _match_data: Dictionary = {}) -> void:
 	attached = true
 	last_decision_signature = {}
 	_reset_match_stats()
+	_disable_native_dummy_for_controlled()
 	telemetry.emit({
 		"type": "runtime_game_started",
 		"timestamp": OS.get_unix_time(),
@@ -114,6 +118,10 @@ func on_game_started(next_game, _match_data: Dictionary = {}) -> void:
 		"controlled_player": controlled_player,
 		"difficulty": config.get("ai", {}).get("difficulty", "strong"),
 		"playstyle": config.get("ai", {}).get("playstyle", "balanced"),
+		"singleplayer": bool(_read(game, "singleplayer", false)),
+		"p2_dummy_setting": match_data.get("p2_dummy", null),
+		"p1_dummy_runtime": bool(_read(game.p1, "dummy", false)),
+		"p2_dummy_runtime": bool(_read(game.p2, "dummy", false)),
 	})
 	_publish({
 		"state": "attached" if ai_enabled else "paused",
@@ -139,6 +147,15 @@ func on_player_actionable(next_game, fighter) -> void:
 	var player_id = _player_id(fighter)
 	if not _controls_player(player_id):
 		return
+	telemetry.emit({
+		"type": "player_actionable",
+		"timestamp": OS.get_unix_time(),
+		"tick": int(_read(game, "current_tick", 0)),
+		"player": player_id,
+		"p1_interruptable": bool(_read(game.p1, "state_interruptable", false)),
+		"p2_interruptable": bool(_read(game.p2, "state_interruptable", false)),
+		"game_waiting": _game_waiting(),
+	})
 	_queue_decision(player_id)
 
 
@@ -209,9 +226,11 @@ func _drain_pending_decisions() -> void:
 		var fighter = game.p1 if player_id == "p1" else game.p2
 		var buttons = action_enumerator.find_for_player(get_tree(), player_id)
 		if _panel_is_actionable(buttons):
-			_decide_for_player(player_id, fighter, buttons)
-		# Let YOMI process turn_ended/action_selected and refresh both action
-		# panels before another AI submits. This is essential when Both is used.
+			var decision_state = _decide_for_player(player_id, fighter, buttons)
+			if decision_state is GDScriptFunctionState:
+				yield(decision_state, "completed")
+		# Let YOMI finish the current UI/simulation frame before another fighter
+		# is allowed to begin selecting a move.
 		yield(get_tree(), "idle_frame")
 	decision_drain_running = false
 
@@ -222,7 +241,7 @@ func _panel_is_actionable(buttons) -> bool:
 	return bool(_read(buttons, "active", false))
 
 
-func _decide_for_player(player_id: String, fighter, buttons = null) -> void:
+func _decide_for_player(player_id: String, fighter, buttons = null):
 	if not ai_enabled:
 		return
 	if game == null or not is_instance_valid(game) or fighter == null or not is_instance_valid(fighter):
@@ -251,7 +270,18 @@ func _decide_for_player(player_id: String, fighter, buttons = null) -> void:
 	var selected = policy.choose(state, actions, prediction)
 	if selected.empty():
 		return
-	var result = action_applier.apply(selected, fighter, buttons)
+
+	var apply_value = action_applier.apply(selected, fighter, buttons)
+	var result = {}
+	if apply_value is GDScriptFunctionState:
+		var completed = yield(apply_value, "completed")
+		if completed is Dictionary:
+			result = completed
+	elif apply_value is Dictionary:
+		result = apply_value
+	else:
+		result = {"applied": false, "error": "native apply returned no result"}
+
 	if bool(result.get("applied", false)):
 		last_decision_signature[player_id] = signature
 	var self_state = state.get("self", {})
@@ -259,6 +289,15 @@ func _decide_for_player(player_id: String, fighter, buttons = null) -> void:
 	var self_position = self_state.get("position", {})
 	var opponent_position = opponent_state.get("position", {})
 	var distance = _dictionary_distance(self_position, opponent_position)
+	var commit_state = result.get("commit_state", {})
+	if not (commit_state is Dictionary):
+		commit_state = {}
+	commit_state = commit_state.duplicate(true)
+	commit_state["game_waiting"] = _game_waiting()
+	commit_state["game_tick"] = int(_read(game, "current_tick", 0))
+	commit_state["p1_interruptable"] = bool(_read(game.p1, "state_interruptable", false))
+	commit_state["p2_interruptable"] = bool(_read(game.p2, "state_interruptable", false))
+
 	var event = {
 		"type": "decision",
 		"timestamp": OS.get_unix_time(),
@@ -277,9 +316,17 @@ func _decide_for_player(player_id: String, fighter, buttons = null) -> void:
 		"opponent_state": opponent_state.get("current_state", ""),
 		"applied": result.get("applied", false),
 		"apply_path": result.get("path", ""),
+		"commit_state": commit_state,
 	}
 	telemetry.emit(event)
 	if bool(result.get("applied", false)):
+		telemetry.emit({
+			"type": "action_committed",
+			"timestamp": OS.get_unix_time(),
+			"player": player_id,
+			"selected": selected.get("name", ""),
+			"commit_state": commit_state,
+		})
 		_record_ai_decision(player_id, str(selected.get("name", "")))
 	_publish({
 		"state": "decision_applied" if result.get("applied", false) else "apply_failed",
@@ -293,6 +340,32 @@ func _decide_for_player(player_id: String, fighter, buttons = null) -> void:
 		"distance": distance,
 		"reason": result.get("error", "offline/local"),
 	})
+
+
+func _disable_native_dummy_for_controlled() -> void:
+	if game == null or not is_instance_valid(game):
+		return
+	if not controlled_player in ["p2", "both"]:
+		return
+	var fighter = game.p2
+	if fighter == null or not is_instance_valid(fighter):
+		return
+	if bool(_read(fighter, "dummy", false)):
+		fighter.set("dummy", false)
+		if telemetry != null:
+			telemetry.emit({
+				"type": "native_dummy_disabled",
+				"timestamp": OS.get_unix_time(),
+				"player": "p2",
+			})
+
+
+func _game_waiting() -> bool:
+	if game == null or not is_instance_valid(game):
+		return false
+	if game.has_method("is_waiting_on_player"):
+		return bool(game.call("is_waiting_on_player"))
+	return bool(_read(game.p1, "state_interruptable", false)) or bool(_read(game.p2, "state_interruptable", false))
 
 
 func _create_policy() -> void:
