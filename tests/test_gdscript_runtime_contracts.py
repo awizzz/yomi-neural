@@ -1,6 +1,5 @@
 from pathlib import Path
 
-
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLLER = ROOT / "src" / "mod" / "YomiNeural" / "controllers" / "AiController.gd"
 MOD_MAIN = ROOT / "src" / "mod" / "YomiNeural" / "ModMain.gd"
