@@ -2,6 +2,7 @@
 
 from .model import Action, FighterState, GameState, Vec2, WorldState
 from .policies import HeuristicPolicy, RandomPolicy
+from .search import SearchLimits, SearchPolicy
 
 __all__ = [
     "Action",
@@ -11,4 +12,6 @@ __all__ = [
     "WorldState",
     "HeuristicPolicy",
     "RandomPolicy",
+    "SearchLimits",
+    "SearchPolicy",
 ]

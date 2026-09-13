@@ -14,7 +14,9 @@ This is match behavior only. It does not store names, Steam IDs or profile data.
 
 ## Search
 
-`ExpectimaxSearch` is implemented against a simulator protocol. It can score simultaneous own/opponent action pairs when a deterministic simulator is supplied. The project does not yet claim that the live YOMI match can be cloned safely or cheaply enough for this adapter.
+`ExpectimaxSearch` is implemented against a simulator protocol. `SearchPolicy` adds iterative deepening, heuristic beam ordering, node/time budgets, a small transposition cache and search metrics. It keeps the best fully completed shallower iteration if the next depth runs out of budget.
+
+The search layer remains detached from the live game. `NativeSimulationAdapter.gd` now exposes the intended YOMI ghost-clone path, but it is not connected to `SearchPolicy` until the clone timing is validated in-game.
 
 Next research order:
 
