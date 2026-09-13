@@ -25,7 +25,10 @@ class CandidateScore:
     terms: dict[str, float]
 
 
-def score_state(state: GameState, weights: EvaluationWeights = EvaluationWeights()) -> float:
+def score_state(
+    state: GameState, weights: EvaluationWeights | None = None
+) -> float:
+    weights = weights or EvaluationWeights()
     me = state.self_state
     opp = state.opponent_state
     hp_term = (me.hp_ratio - opp.hp_ratio) * 100.0 * weights.hp_delta
@@ -39,8 +42,9 @@ def score_state(state: GameState, weights: EvaluationWeights = EvaluationWeights
 def score_action(
     state: GameState,
     action: Action,
-    weights: EvaluationWeights = EvaluationWeights(),
+    weights: EvaluationWeights | None = None,
 ) -> CandidateScore:
+    weights = weights or EvaluationWeights()
     distance = state.distance
     damage = float(action.damage or 0)
     startup = float(action.startup if action.startup is not None else 20)

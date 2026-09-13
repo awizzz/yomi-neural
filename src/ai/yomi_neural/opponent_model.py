@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
-
 BUCKETS = ("block", "attack", "movement", "grab", "jump", "burst", "other")
 
 

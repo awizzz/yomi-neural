@@ -23,7 +23,9 @@ class SafetyTests(unittest.TestCase):
         self.assertIn("disabled", result.reason)
 
     def test_public_matchmaking_is_always_denied(self):
-        result = SafetyGate.evaluate(MatchContext(network_peer_active=True, public_matchmaking=True))
+        result = SafetyGate.evaluate(
+            MatchContext(network_peer_active=True, public_matchmaking=True)
+        )
         self.assertFalse(result.allowed)
         self.assertIn("never", result.reason)
 

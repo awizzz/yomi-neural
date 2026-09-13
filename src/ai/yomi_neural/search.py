@@ -35,8 +35,13 @@ class ExpectimaxSearch:
             return score_state(state, self.weights)
         raw = [max(0.0, opponent_probabilities.get(action.category, 0.0)) for action in responses]
         total = sum(raw)
-        probabilities = [value / total for value in raw] if total > 0 else [1 / len(responses)] * len(responses)
+        probabilities = (
+            [value / total for value in raw]
+            if total > 0
+            else [1 / len(responses)] * len(responses)
+        )
         return sum(
-            probability * score_state(self.simulator.step(state, own_action, response), self.weights)
+            probability
+            * score_state(self.simulator.step(state, own_action, response), self.weights)
             for probability, response in zip(probabilities, responses, strict=True)
         )

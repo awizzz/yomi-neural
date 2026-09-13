@@ -9,7 +9,7 @@ class Vec2:
     x: float = 0.0
     y: float = 0.0
 
-    def distance_to(self, other: "Vec2") -> float:
+    def distance_to(self, other: Vec2) -> float:
         return ((self.x - other.x) ** 2 + (self.y - other.y) ** 2) ** 0.5
 
 

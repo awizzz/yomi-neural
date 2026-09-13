@@ -4,7 +4,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-
 REQUIRED_TOP_LEVEL = {"ai", "debug", "multiplayer"}
 
 
