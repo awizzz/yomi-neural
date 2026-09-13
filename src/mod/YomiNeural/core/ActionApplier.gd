@@ -2,7 +2,7 @@ extends Reference
 
 
 func apply(action: Dictionary, fighter) -> Dictionary:
-	if fighter == null:
+	if fighter == null or not is_instance_valid(fighter):
 		return {"applied": false, "error": "fighter missing"}
 	var action_name = str(action.get("name", ""))
 	if action_name == "":

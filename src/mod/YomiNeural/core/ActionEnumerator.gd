@@ -4,21 +4,22 @@ extends Reference
 func find_for_player(tree: SceneTree, player_id: String):
 	if tree == null:
 		return null
+	var root = tree.get_root()
+	if root == null or not is_instance_valid(root):
+		return null
 	var node_name = "P1ActionButtons" if player_id == "p1" else "P2ActionButtons"
-	return tree.get_root().find_node(node_name, true, false)
+	return root.find_node(node_name, true, false)
 
 
 func enumerate(action_buttons, fighter) -> Array:
 	var result = []
-	if action_buttons == null:
+	if action_buttons == null or not is_instance_valid(action_buttons):
 		return result
-	if action_buttons.has_method("update_buttons"):
-		action_buttons.update_buttons(false)
 	var buttons = _read(action_buttons, "buttons", [])
 	if not (buttons is Array):
 		return result
 	for button in buttons:
-		if button == null:
+		if button == null or not is_instance_valid(button):
 			continue
 		if _read(button, "visible", true) == false or _read(button, "disabled", false) == true:
 			continue
@@ -67,7 +68,7 @@ func _category(button, state) -> String:
 
 func _default_data(button):
 	var data_node = _read(button, "data_node", null)
-	if data_node != null and data_node.has_method("get_data"):
+	if data_node != null and is_instance_valid(data_node) and data_node.has_method("get_data"):
 		return data_node.get_data()
 	return null
 
@@ -79,7 +80,7 @@ func _default_extra(fighter) -> Dictionary:
 		"reverse": false,
 		"prediction": -1,
 	}
-	if fighter != null and fighter.has_method("get_extra"):
+	if fighter != null and is_instance_valid(fighter) and fighter.has_method("get_extra"):
 		var native = fighter.get_extra()
 		if native is Dictionary:
 			for key in native.keys():
@@ -106,7 +107,7 @@ func _first_property(target, names: Array, fallback):
 
 
 func _read(target, property_name: String, fallback):
-	if target == null:
+	if target == null or typeof(target) != TYPE_OBJECT or not is_instance_valid(target):
 		return fallback
 	for info in target.get_property_list():
 		if str(info.get("name", "")) == property_name:

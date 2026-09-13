@@ -7,6 +7,19 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 MOD = ROOT / "src" / "mod" / "YomiNeural"
 REQUIRED_MARKERS = {
+    "ModMain.gd": [
+        "installScriptExtension",
+        "YomiNeuralGameHooks.gd",
+        "yomi_neural_runtime",
+    ],
+    "hooks/YomiNeuralGameHooks.gd": [
+        'extends "res://GameHooks.gd"',
+        "func game_started",
+        "func player_actionable",
+        "func player_acted",
+        "func game_ended",
+        "call_deferred",
+    ],
     "core/SafetyGate.gd": ["NETWORK_CONTROL_COMPILED_IN := false", "tree.network_peer"],
     "core/ActionApplier.gd": ["on_action_selected", "action_selected"],
     "core/ActionEnumerator.gd": ["P1ActionButtons", "P2ActionButtons"],
@@ -34,6 +47,8 @@ REQUIRED_MARKERS = {
         "opponent_prediction",
         "match_end",
         "_on_game_won",
+        "runtime_game_started",
+        "set_process(false)",
     ],
 }
 

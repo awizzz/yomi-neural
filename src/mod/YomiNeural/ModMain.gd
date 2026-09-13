@@ -1,5 +1,6 @@
 extends Node
 
+const GAME_HOOK_EXTENSION := "res://YomiNeural/hooks/YomiNeuralGameHooks.gd"
 const DEFAULT_CONFIG := {
 	"ai": {
 		"policy": "heuristic",
@@ -20,16 +21,20 @@ const DEFAULT_CONFIG := {
 }
 
 var controller = null
-var simulation_probe = null
 var overlay = null
 var config := {}
 
 
-func _init(_mod_loader = null) -> void:
-	pass
+func _init(mod_loader = null) -> void:
+	if mod_loader == null or not mod_loader.has_method("installScriptExtension"):
+		printerr("YOMI Neural could not register GameHooks extension")
+		return
+	mod_loader.installScriptExtension(GAME_HOOK_EXTENSION)
+	print("YOMI Neural registered native GameHooks extension")
 
 
 func _ready() -> void:
+	add_to_group("yomi_neural_runtime")
 	config = _load_config()
 	if not _validate_safety_config(config):
 		printerr("YOMI Neural refused to start: unsafe multiplayer configuration")
@@ -41,10 +46,28 @@ func _ready() -> void:
 	add_child(controller)
 	controller.configure(config, overlay)
 	if bool(config.get("debug", {}).get("simulation_probe", false)):
-		simulation_probe = load(_base_dir() + "/controllers/SimulationProbe.gd").new()
-		add_child(simulation_probe)
-		simulation_probe.configure(config, overlay)
-	print("YOMI Neural 0.0.2 loaded; network control is disabled")
+		print("YOMI Neural simulation probe is disabled in the hook-runtime build")
+	print("YOMI Neural 0.0.3 loaded; native GameHooks runtime active; network control disabled")
+
+
+func yomi_neural_game_started(game_node, match_data: Dictionary) -> void:
+	if controller != null and is_instance_valid(controller):
+		controller.on_game_started(game_node, match_data)
+
+
+func yomi_neural_player_actionable(game_node, player) -> void:
+	if controller != null and is_instance_valid(controller):
+		controller.on_player_actionable(game_node, player)
+
+
+func yomi_neural_player_acted(game_node, player, action, data, extra) -> void:
+	if controller != null and is_instance_valid(controller):
+		controller.on_player_acted(game_node, player, action, data, extra)
+
+
+func yomi_neural_game_ended(game_node, winner) -> void:
+	if controller != null and is_instance_valid(controller):
+		controller.on_game_ended(game_node, winner)
 
 
 func _load_config() -> Dictionary:

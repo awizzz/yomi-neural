@@ -6,6 +6,7 @@ var config := {}
 var controlled_player := "p2"
 var game = null
 var attached := false
+var match_instance_id := 0
 var safety_gate = null
 var state_extractor = null
 var action_enumerator = null
@@ -38,62 +39,97 @@ func configure(next_config: Dictionary, debug_overlay) -> void:
 		opponent_models[player_id] = load(_base_dir() + "/../ai/OpponentModel.gd").new()
 	telemetry = load(_base_dir() + "/../telemetry/Telemetry.gd").new()
 	telemetry.configure(config.get("debug", {}))
-	set_process(true)
+	set_process(false)
+	_publish({"state": "waiting_for_game_hook", "reason": "native GameHooks registered"})
 
 
-func _process(_delta: float) -> void:
-	if attached:
-		return
-	var current_game = _current_game()
-	if current_game == null:
-		_publish({"state": "waiting_for_game"})
-		return
-	if not bool(_read(current_game, "game_started", false)):
-		_publish({"state": "waiting_for_game_start"})
-		return
-	var gate = safety_gate.evaluate(get_tree())
-	if not bool(gate.get("allowed", false)):
-		_publish({"state": "blocked", "reason": gate.get("reason", "safety gate")})
-		return
-	_attach(current_game)
-
-
-func _attach(next_game) -> void:
+func on_game_started(next_game, _match_data: Dictionary = {}) -> void:
 	if next_game == null or not is_instance_valid(next_game):
 		return
-	game = next_game
-	if game.has_signal("player_actionable"):
-		if not game.is_connected("player_actionable", self, "_on_player_actionable"):
-			game.connect("player_actionable", self, "_on_player_actionable")
-	else:
-		_publish({"state": "incompatible", "reason": "player_actionable signal missing"})
+	var next_id = int(next_game.get_instance_id())
+	if attached and match_instance_id == next_id and game != null and is_instance_valid(game):
 		return
-	_connect_action_observers()
-	_connect_match_observers()
-	_reset_match_stats()
-	attached = true
-	_publish({"state": "attached", "reason": "offline/local safety gate passed"})
-
-
-func _on_player_actionable() -> void:
-	if game == null or not is_instance_valid(game) or not attached:
+	var gate = safety_gate.evaluate(get_tree())
+	if not bool(gate.get("allowed", false)):
 		attached = false
 		game = null
+		match_instance_id = 0
+		_publish({"state": "blocked", "reason": gate.get("reason", "safety gate")})
+		return
+	game = next_game
+	match_instance_id = next_id
+	attached = true
+	last_decision_signature = {}
+	_reset_match_stats()
+	telemetry.emit({
+		"type": "runtime_game_started",
+		"timestamp": OS.get_unix_time(),
+		"game_instance_id": match_instance_id,
+		"controlled_player": controlled_player,
+		"difficulty": config.get("ai", {}).get("difficulty", "strong"),
+	})
+	_publish({"state": "attached", "reason": "native game_started hook", "game_instance_id": match_instance_id})
+	print("YOMI Neural native hook: game_started (%s)" % match_instance_id)
+
+
+func on_player_actionable(next_game, fighter) -> void:
+	if not _ensure_game(next_game):
+		return
+	if fighter == null or not is_instance_valid(fighter):
 		return
 	var gate = safety_gate.evaluate(get_tree())
 	if not bool(gate.get("allowed", false)):
 		attached = false
 		_publish({"state": "blocked", "reason": gate.get("reason", "safety gate")})
 		return
-	for player_id in _controlled_players():
-		_decide_for_player(player_id)
-
-
-func _decide_for_player(player_id: String) -> void:
-	if game == null or not is_instance_valid(game):
+	var player_id = _player_id(fighter)
+	if not _controls_player(player_id):
 		return
-	var fighter = game.p1 if player_id == "p1" else game.p2
-	if not _fighter_actionable(fighter):
+	_decide_for_player(player_id, fighter)
+
+
+func on_player_acted(next_game, actor, action, _data = null, _extra = null) -> void:
+	if not _ensure_game(next_game):
+		return
+	if actor == null or not is_instance_valid(actor):
+		return
+	var actor_id = _player_id(actor)
+	if actor_id == "":
+		return
+	for observer_id in ["p1", "p2"]:
+		if observer_id == actor_id or not opponent_models.has(observer_id):
+			continue
+		var observer = game.p1 if observer_id == "p1" else game.p2
+		var distance = _fighter_distance(observer, actor)
+		opponent_models[observer_id].observe(str(action), "", distance)
+
+
+func on_game_ended(next_game, winner) -> void:
+	if next_game == null or not is_instance_valid(next_game):
+		return
+	if game == null or not is_instance_valid(game) or int(next_game.get_instance_id()) != match_instance_id:
+		game = next_game
+		match_instance_id = int(next_game.get_instance_id())
+	_finalize_match(winner)
+	attached = false
+	game = null
+	match_instance_id = 0
+	last_decision_signature = {}
+	_publish({"state": "waiting_for_game_hook", "reason": "match ended"})
+
+
+func _ensure_game(next_game) -> bool:
+	if next_game == null or not is_instance_valid(next_game):
+		return false
+	var next_id = int(next_game.get_instance_id())
+	if attached and game != null and is_instance_valid(game) and match_instance_id == next_id:
+		return true
+	on_game_started(next_game, {})
+	return attached and game != null and is_instance_valid(game) and match_instance_id == next_id
+
+
+func _decide_for_player(player_id: String, fighter) -> void:
+	if game == null or not is_instance_valid(game) or fighter == null or not is_instance_valid(fighter):
 		return
 	var buttons = action_enumerator.find_for_player(get_tree(), player_id)
 	var actions = action_enumerator.enumerate(buttons, fighter)
@@ -101,6 +137,9 @@ func _decide_for_player(player_id: String) -> void:
 		_publish({"state": "no_actions", "reason": "no enabled action buttons found", "player": player_id})
 		return
 	var state = state_extractor.build(game, fighter)
+	if state.empty():
+		_publish({"state": "state_unavailable", "player": player_id})
+		return
 	var signature = "%s:%s:%s:%s" % [
 		player_id,
 		str(state.get("tick", 0)),
@@ -140,15 +179,6 @@ func _decide_for_player(player_id: String) -> void:
 	})
 
 
-func _connect_match_observers() -> void:
-	if game == null or not is_instance_valid(game):
-		return
-	if game.has_signal("game_won") and not game.is_connected("game_won", self, "_on_game_won"):
-		game.connect("game_won", self, "_on_game_won")
-	if game.has_signal("game_ended") and not game.is_connected("game_ended", self, "_on_game_ended"):
-		game.connect("game_ended", self, "_on_game_ended")
-
-
 func _reset_match_stats() -> void:
 	match_finished = false
 	match_started_unix = OS.get_unix_time()
@@ -161,16 +191,6 @@ func _record_ai_decision(player_id: String, action_name: String) -> void:
 	var player_actions = action_counts.get(player_id, {})
 	player_actions[action_name] = int(player_actions.get(action_name, 0)) + 1
 	action_counts[player_id] = player_actions
-
-
-func _on_game_won(winner) -> void:
-	_finalize_match(winner)
-
-
-func _on_game_ended() -> void:
-	# The game normally follows game_ended with game_won. Deferring gives that
-	# signal a chance to provide an explicit winner first.
-	call_deferred("_finalize_match", null)
 
 
 func _finalize_match(winner = null) -> void:
@@ -209,27 +229,21 @@ func _normalize_winner(winner) -> String:
 	return "draw"
 
 
-func _connect_action_observers() -> void:
-	if game == null or not is_instance_valid(game):
-		return
-	for actor_id in ["p1", "p2"]:
-		var fighter = game.p1 if actor_id == "p1" else game.p2
-		if fighter == null or not is_instance_valid(fighter) or not fighter.has_signal("action_selected"):
-			continue
-		if not fighter.is_connected("action_selected", self, "_on_fighter_action_selected"):
-			fighter.connect("action_selected", self, "_on_fighter_action_selected", [actor_id])
+func _player_id(fighter) -> String:
+	if fighter == null or not is_instance_valid(fighter):
+		return ""
+	var id = int(_read(fighter, "id", 0))
+	if id == 1:
+		return "p1"
+	if id == 2:
+		return "p2"
+	return ""
 
 
-func _on_fighter_action_selected(action, _data, _extra, actor_id: String) -> void:
-	if game == null or not is_instance_valid(game):
-		return
-	for observer_id in ["p1", "p2"]:
-		if observer_id == actor_id or not opponent_models.has(observer_id):
-			continue
-		var observer = game.p1 if observer_id == "p1" else game.p2
-		var actor = game.p1 if actor_id == "p1" else game.p2
-		var distance = _fighter_distance(observer, actor)
-		opponent_models[observer_id].observe(str(action), "", distance)
+func _controls_player(player_id: String) -> bool:
+	if controlled_player == "both":
+		return player_id in ["p1", "p2"]
+	return controlled_player == player_id
 
 
 func _opponent_prediction(player_id: String, state: Dictionary) -> Dictionary:
@@ -252,37 +266,18 @@ func _fighter_distance(a, b) -> float:
 		or not b.has_method("get_pos")
 	):
 		return -1.0
-	var a_pos = a.get_pos()
-	var b_pos = b.get_pos()
-	return a_pos.distance_to(b_pos)
+	return a.get_pos().distance_to(b.get_pos())
 
 
-func _controlled_players() -> Array:
-	if controlled_player == "both":
-		return ["p1", "p2"]
-	if controlled_player == "p1":
-		return ["p1"]
-	return ["p2"]
+func _on_fighter_action_selected(action, data, extra, actor_id: String) -> void:
+	if game == null or not is_instance_valid(game):
+		return
+	var actor = game.p1 if actor_id == "p1" else game.p2
+	on_player_acted(game, actor, action, data, extra)
 
 
-func _fighter_actionable(fighter) -> bool:
-	if fighter == null or not is_instance_valid(fighter):
-		return false
-	var interruptable = _read(fighter, "state_interruptable", null)
-	if interruptable != null:
-		return bool(interruptable)
-	return true
-
-
-func _current_game():
-	if typeof(Global) == TYPE_NIL:
-		return null
-	var candidate = Global.current_game
-	return candidate if is_instance_valid(candidate) else null
-
-
-func _has_current_game() -> bool:
-	return _current_game() != null
+func _on_game_won(winner) -> void:
+	on_game_ended(game, winner)
 
 
 func _publish(snapshot: Dictionary) -> void:

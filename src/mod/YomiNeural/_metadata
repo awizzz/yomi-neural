@@ -1,9 +1,9 @@
 {
   "name": "YomiNeural",
   "friendly_name": "YOMI Neural",
-  "description": "Offline/local AI controller research mod.",
+  "description": "Offline/local AI controller research mod using native YOMI GameHooks.",
   "author": "awizzz",
-  "version": "0.0.2",
+  "version": "0.0.3",
   "link": "",
   "id": "YomiNeural",
   "overwrites": false,
