@@ -32,6 +32,7 @@ What is **not** claimed yet:
 
 See [`docs/status.md`](docs/status.md) for the acceptance matrix.
 
+
 ## Difficulty profiles
 
 Set `ai.difficulty` in `config/default.json` or your user config to one of:
@@ -52,6 +53,7 @@ Python 3.10+ is enough for the offline AI tests:
 ```bash
 PYTHONPATH=src/ai python -m unittest discover -s tests -v
 PYTHONPATH=src/ai python tools/benchmark.py
+PYTHONPATH=src/ai python tools/benchmark_profiles.py
 python tools/validate_repo.py
 python tools/package_mod.py
 ```
