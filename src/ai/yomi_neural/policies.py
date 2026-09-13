@@ -34,6 +34,14 @@ class RandomPolicy:
 class HeuristicPolicy:
     weights: EvaluationWeights = EvaluationWeights()
     opponent_model: OpponentModel = field(default_factory=OpponentModel)
+    adaptation_strength: float = 1.0
+    mistake_rate: float = 0.0
+    top_k: int = 1
+    seed: int | None = None
+    _rng: random.Random = field(init=False, repr=False)
+
+    def __post_init__(self) -> None:
+        self._rng = random.Random(self.seed)
 
     def choose(self, state: GameState) -> Decision:
         if not state.available_actions:
@@ -42,16 +50,28 @@ class HeuristicPolicy:
         candidates = []
         for action in state.available_actions:
             base = score_action(state, action, self.weights)
-            adjustment = self._prediction_adjustment(action.category, prediction)
+            adjustment = (
+                self._prediction_adjustment(action.category, prediction)
+                * self.adaptation_strength
+            )
             terms = dict(base.terms)
             terms["opponent_model"] = adjustment
             candidates.append(
                 CandidateScore(action=base.action, total=base.total + adjustment, terms=terms)
             )
         scored = tuple(sorted(candidates, key=lambda item: (-item.total, item.action)))
-        best_name = scored[0].action
-        action = next(action for action in state.available_actions if action.name == best_name)
+        selected_rank = self._selected_rank(len(scored))
+        selected_name = scored[selected_rank].action
+        action = next(action for action in state.available_actions if action.name == selected_name)
         return Decision(action=action, candidates=scored, policy="heuristic")
+
+    def _selected_rank(self, candidate_count: int) -> int:
+        if candidate_count <= 1 or self.mistake_rate <= 0.0 or self.top_k <= 1:
+            return 0
+        if self._rng.random() >= self.mistake_rate:
+            return 0
+        upper = min(max(2, self.top_k), candidate_count)
+        return self._rng.randrange(1, upper)
 
     @staticmethod
     def _prediction_adjustment(category: str, prediction: dict[str, float]) -> float:

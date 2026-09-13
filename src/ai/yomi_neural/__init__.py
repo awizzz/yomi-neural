@@ -4,7 +4,7 @@ from .analysis import analyze_jsonl
 from .model import Action, FighterState, GameState, Vec2, WorldState
 from .optimization import ComboOptimizer, DiOptimizer
 from .policies import HeuristicPolicy, RandomPolicy
-from .profiles import DifficultyProfile, get_profile
+from .profiles import DifficultyProfile, build_heuristic_policy, get_profile
 from .search import SearchLimits, SearchPolicy
 
 __all__ = [
@@ -16,6 +16,7 @@ __all__ = [
     "WorldState",
     "HeuristicPolicy",
     "DifficultyProfile",
+    "build_heuristic_policy",
     "get_profile",
     "ComboOptimizer",
     "DiOptimizer",

@@ -100,3 +100,16 @@ def get_profile(name: str) -> DifficultyProfile:
     except KeyError as exc:
         choices = ", ".join(PROFILES)
         raise ValueError(f"unknown difficulty profile {name!r}; choose one of: {choices}") from exc
+
+
+def build_heuristic_policy(name: str, *, seed: int | None = 1337):
+    from .policies import HeuristicPolicy
+
+    profile = get_profile(name)
+    return HeuristicPolicy(
+        weights=profile.weights,
+        adaptation_strength=profile.adaptation_strength,
+        mistake_rate=profile.mistake_rate,
+        top_k=profile.top_k,
+        seed=seed,
+    )
