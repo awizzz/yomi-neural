@@ -7,7 +7,7 @@ import time
 from dataclasses import replace
 
 from yomi_neural.model import Action, FighterState, GameState, Vec2, WorldState
-from yomi_neural.profiles import PROFILES, build_heuristic_policy
+from yomi_neural.profiles import build_heuristic_policy, PROFILES
 from yomi_neural.search import SearchPolicy
 
 
