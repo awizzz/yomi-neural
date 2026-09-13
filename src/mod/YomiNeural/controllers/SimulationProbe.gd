@@ -26,7 +26,10 @@ func configure(next_config: Dictionary, debug_overlay) -> void:
 
 
 func _process(_delta: float) -> void:
-	if finished or not _has_current_game():
+	if finished:
+		return
+	var current_game = _current_game()
+	if current_game == null:
 		return
 	var gate = safety_gate.evaluate(get_tree())
 	if not bool(gate.get("allowed", false)):
@@ -36,7 +39,7 @@ func _process(_delta: float) -> void:
 			"checks": [],
 		})
 		return
-	var probe = simulation_adapter.capability(Global.current_game)
+	var probe = simulation_adapter.capability(current_game)
 	if (
 		not bool(probe.get("supported", false))
 		and str(probe.get("reason", "")) == "source game not started"
@@ -48,7 +51,7 @@ func _process(_delta: float) -> void:
 func _finish(probe: Dictionary) -> void:
 	finished = true
 	set_process(false)
-	if overlay != null and overlay.has_method("set_simulation_capability"):
+	if overlay != null and is_instance_valid(overlay) and overlay.has_method("set_simulation_capability"):
 		overlay.set_simulation_capability(probe)
 	if telemetry != null:
 		telemetry.emit({
@@ -61,8 +64,15 @@ func _finish(probe: Dictionary) -> void:
 	print("YOMI Neural ghost simulation probe: %s" % probe)
 
 
+func _current_game():
+	if typeof(Global) == TYPE_NIL:
+		return null
+	var candidate = Global.current_game
+	return candidate if is_instance_valid(candidate) else null
+
+
 func _has_current_game() -> bool:
-	return typeof(Global) != TYPE_NIL and Global.current_game != null
+	return _current_game() != null
 
 
 func _base_dir() -> String:
