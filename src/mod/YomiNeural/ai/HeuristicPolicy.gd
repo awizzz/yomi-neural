@@ -81,6 +81,12 @@ func _score(state: Dictionary, action: Dictionary, prediction: Dictionary = {}) 
 		score += 1.0
 	if category == "movement" and distance > 200:
 		score += 0.4
+	# Continue/Hold is a valid fallback, but with incomplete runtime metadata it
+	# was narrowly outscoring every real move and causing the AI to hold forever.
+	# Penalize it only when ranking; if it is the sole legal action it still wins.
+	var action_name = str(action.get("name", "")).to_lower()
+	if action_name in ["continue", "wait", "hold"]:
+		score -= 1.0
 	score += _prediction_adjustment(category, prediction) * adaptation_strength
 	return score
 
