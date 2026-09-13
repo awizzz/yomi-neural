@@ -3,7 +3,7 @@ extends Node
 signal status_changed(snapshot)
 
 var config := {}
-var controlled_player := "p2"
+var controlled_player := "p1"
 var game = null
 var attached := false
 var match_instance_id := 0
@@ -26,7 +26,7 @@ var action_counts := {"p1": {}, "p2": {}}
 func configure(next_config: Dictionary, debug_overlay) -> void:
 	config = next_config
 	overlay = debug_overlay
-	controlled_player = str(config.get("ai", {}).get("controlled_player", "p2"))
+	controlled_player = str(config.get("ai", {}).get("controlled_player", "p1"))
 	safety_gate = load(_base_dir() + "/../core/SafetyGate.gd").new()
 	state_extractor = load(_base_dir() + "/../core/StateExtractor.gd").new()
 	action_enumerator = load(_base_dir() + "/../core/ActionEnumerator.gd").new()
@@ -266,7 +266,13 @@ func _fighter_distance(a, b) -> float:
 		or not b.has_method("get_pos")
 	):
 		return -1.0
-	return a.get_pos().distance_to(b.get_pos())
+	var a_pos = a.get_pos()
+	var b_pos = b.get_pos()
+	if not (a_pos is Dictionary) or not (b_pos is Dictionary):
+		return -1.0
+	var dx = float(a_pos.get("x", 0)) - float(b_pos.get("x", 0))
+	var dy = float(a_pos.get("y", 0)) - float(b_pos.get("y", 0))
+	return sqrt(dx * dx + dy * dy)
 
 
 func _on_fighter_action_selected(action, data, extra, actor_id: String) -> void:
