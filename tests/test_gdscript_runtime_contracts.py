@@ -3,7 +3,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CONTROLLER = ROOT / "src" / "mod" / "YomiNeural" / "controllers" / "AiController.gd"
 ACTION_APPLIER = ROOT / "src" / "mod" / "YomiNeural" / "core" / "ActionApplier.gd"
+ACTION_ENUMERATOR = ROOT / "src" / "mod" / "YomiNeural" / "core" / "ActionEnumerator.gd"
 HEURISTIC_POLICY = ROOT / "src" / "mod" / "YomiNeural" / "ai" / "HeuristicPolicy.gd"
+CONFIG_PANEL = ROOT / "src" / "mod" / "YomiNeural" / "ui" / "ConfigPanel.gd"
 MOD_MAIN = ROOT / "src" / "mod" / "YomiNeural" / "ModMain.gd"
 DEFAULT_CONFIG = ROOT / "config" / "default.json"
 
@@ -16,7 +18,7 @@ def test_fighter_distance_handles_yomi_dictionary_positions() -> None:
     assert "var b_pos = b.get_pos()" in source
     assert "a_pos is Dictionary" in source
     assert "b_pos is Dictionary" in source
-    assert "sqrt(dx * dx + dy * dy)" in source
+    assert "_dictionary_distance(a_pos, b_pos)" in source
 
 
 def test_singleplayer_default_controls_player_one() -> None:
@@ -35,13 +37,43 @@ def test_live_actions_use_yomi_turn_submission_path() -> None:
     applier = ACTION_APPLIER.read_text(encoding="utf-8")
 
     assert "action_applier.apply(selected, fighter, buttons)" in controller
-    assert 'has_method("on_action_submitted")' in applier
+    assert "has_method(\"on_action_submitted\")" in applier
     assert 'action_buttons.call("on_action_submitted", action_name, data, extra)' in applier
     assert '"path": "action_buttons.on_action_submitted"' in applier
 
 
-def test_continue_is_not_preferred_over_real_moves_by_default() -> None:
+def test_native_action_metadata_drives_tactical_categories() -> None:
+    enumerator = ACTION_ENUMERATOR.read_text(encoding="utf-8")
     policy = HEURISTIC_POLICY.read_text(encoding="utf-8")
 
-    assert 'action_name in ["continue", "wait", "hold"]' in policy
-    assert "score -= 1.0" in policy
+    assert 'state.has_method("get_ui_category")' in enumerator
+    assert '"parry" in name' in enumerator
+    assert '"dash" in name' in enumerator
+    assert '"all_hitbox_nodes"' in enumerator
+    assert '"damage"' in enumerator
+    assert '"range"' in enumerator
+    assert 'category == "movement"' in policy
+    assert 'category == "defense"' in policy
+    assert 'playstyle := "balanced"' in policy
+
+
+def test_match_starts_paused_until_user_configures_ai() -> None:
+    controller = CONTROLLER.read_text(encoding="utf-8")
+    mod_main = MOD_MAIN.read_text(encoding="utf-8")
+    panel = CONFIG_PANEL.read_text(encoding="utf-8")
+
+    assert "var ai_enabled := false" in controller
+    assert "if not ai_enabled:" in controller
+    assert "controller.set_ai_enabled(false)" in mod_main
+    assert "config_panel.show_for_match(config)" in mod_main
+    assert 'start_button.text = "Start AI"' in panel
+    assert 'signal start_requested(settings)' in panel
+
+
+def test_decision_telemetry_includes_positions_and_distance() -> None:
+    controller = CONTROLLER.read_text(encoding="utf-8")
+
+    assert '"self_position": self_position' in controller
+    assert '"opponent_position": opponent_position' in controller
+    assert '"distance": distance' in controller
+    assert '"selected_category": selected.get("category", "")' in controller
