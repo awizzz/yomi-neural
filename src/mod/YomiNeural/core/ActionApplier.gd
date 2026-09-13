@@ -20,6 +20,10 @@ func apply(action: Dictionary, fighter, action_buttons = null) -> Dictionary:
 		and is_instance_valid(action_buttons)
 		and action_buttons.has_method("on_action_submitted")
 	):
+		# on_action_submitted() itself does not reject inactive panels. Calling
+		# it out of turn emits turn_ended and can poison UILayer.turns_taken.
+		if action_buttons.get("active") != true:
+			return {"applied": false, "error": "action panel inactive"}
 		action_buttons.call("on_action_submitted", action_name, data, extra)
 		return {
 			"applied": true,
