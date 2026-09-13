@@ -17,8 +17,8 @@ This file distinguishes implemented code from behavior that has been validated i
 | Network safety gate | yes | regression tested in Python; GDScript checked by validator | no |
 | Native ghost simulation adapter | experimental | structural checks | no |
 | Sandbox simulation policy | no | no | no |
-| DI optimizer | no | no | no |
-| Combo optimizer | no | no | no |
+| DI optimizer | Python engine | yes | no live backend |
+| Combo optimizer | Python engine | yes | no live backend |
 | AI vs AI local control (`controlled_player=both`) | yes | structural checks | no |
 | Private consented multiplayer | deliberately disabled | yes (deny path) | no |
 

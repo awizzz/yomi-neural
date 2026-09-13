@@ -29,3 +29,11 @@ Next research order:
 5. deeper search after profiling.
 
 MCTS is not a default. It only becomes useful if the simulator and branching characteristics justify it.
+
+## Combo and DI optimization
+
+`ComboOptimizer` performs a bounded beam search over a combo-specific simulator. It scores confirmed damage first, then meter gain, continuation potential, kill confirmation and corner pressure. A shorter route wins ties. This is intentionally separate from neutral search because the opponent normally has no independent action choice during confirmed hitstun.
+
+`DiOptimizer` evaluates a finite set of DI vectors through a dedicated simulator. Its priority order is survival, retained HP, stage safety and escape distance. It does not guess YOMI knockback math itself; the live backend is expected to come from the native ghost simulation path.
+
+Both modules are offline-tested now. Neither is wired to the live GDScript controller until native simulation passes the YOMI runtime checks in `docs/simulation.md`.
