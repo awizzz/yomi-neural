@@ -17,7 +17,7 @@
       "combo": 0.45,
       "frame_advantage": 0.08
     },
-    "controlled_player": "p2"
+    "controlled_player": "p1"
   },
   "debug": {
     "overlay": true,
