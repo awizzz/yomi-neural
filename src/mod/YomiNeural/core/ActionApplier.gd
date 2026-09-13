@@ -1,7 +1,7 @@
 extends Reference
 
 
-func apply(action: Dictionary, fighter) -> Dictionary:
+func apply(action: Dictionary, fighter, action_buttons = null) -> Dictionary:
 	if fighter == null or not is_instance_valid(fighter):
 		return {"applied": false, "error": "fighter missing"}
 	var action_name = str(action.get("name", ""))
@@ -10,12 +10,32 @@ func apply(action: Dictionary, fighter) -> Dictionary:
 	var data = action.get("data")
 	var extra = _normalize_extra(action.get("extra", {}))
 
+	# In live YOMI, selecting a move on Fighter is not enough to end the turn.
+	# ActionButtons.on_action_submitted() emits turn_ended first, then forwards
+	# the selected action to Fighter. The UI layer listens to turn_ended to mark
+	# the player ready and advance the match, so use that native path whenever
+	# the panel is available.
+	if (
+		action_buttons != null
+		and is_instance_valid(action_buttons)
+		and action_buttons.has_method("on_action_submitted")
+	):
+		action_buttons.call("on_action_submitted", action_name, data, extra)
+		return {
+			"applied": true,
+			"path": "action_buttons.on_action_submitted",
+			"action": action_name,
+		}
+
+	# Fallback for non-UI/headless contexts. This queues the Fighter action but
+	# does not provide YOMI's UI turn-ended signal, so live matches should never
+	# prefer this path when ActionButtons exists.
 	if fighter.has_method("on_action_selected"):
 		fighter.call("on_action_selected", action_name, data, extra)
-		return {"applied": true, "path": "on_action_selected", "action": action_name}
+		return {"applied": true, "path": "fighter.on_action_selected_fallback", "action": action_name}
 	if fighter.has_signal("action_selected"):
 		fighter.emit_signal("action_selected", action_name, data, extra)
-		return {"applied": true, "path": "action_selected signal", "action": action_name}
+		return {"applied": true, "path": "action_selected signal fallback", "action": action_name}
 	return {"applied": false, "error": "native action hook unavailable"}
 
 
