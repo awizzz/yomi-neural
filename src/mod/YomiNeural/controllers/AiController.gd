@@ -4,6 +4,7 @@ signal status_changed(snapshot)
 
 var config := {}
 var controlled_player := "p1"
+var ai_enabled := false
 var game = null
 var attached := false
 var match_instance_id := 0
@@ -31,16 +32,54 @@ func configure(next_config: Dictionary, debug_overlay) -> void:
 	state_extractor = load(_base_dir() + "/../core/StateExtractor.gd").new()
 	action_enumerator = load(_base_dir() + "/../core/ActionEnumerator.gd").new()
 	action_applier = load(_base_dir() + "/../core/ActionApplier.gd").new()
-	var policy_name = str(config.get("ai", {}).get("policy", "heuristic"))
-	var policy_path = "/../ai/RandomPolicy.gd" if policy_name == "random" else "/../ai/HeuristicPolicy.gd"
-	policy = load(_base_dir() + policy_path).new()
-	policy.configure(config.get("ai", {}))
+	_create_policy()
 	for player_id in ["p1", "p2"]:
 		opponent_models[player_id] = load(_base_dir() + "/../ai/OpponentModel.gd").new()
 	telemetry = load(_base_dir() + "/../telemetry/Telemetry.gd").new()
 	telemetry.configure(config.get("debug", {}))
+	ai_enabled = false
 	set_process(false)
 	_publish({"state": "waiting_for_game_hook", "reason": "native GameHooks registered"})
+
+
+func apply_runtime_settings(settings: Dictionary) -> void:
+	var ai_config = config.get("ai", {})
+	if not (ai_config is Dictionary):
+		ai_config = {}
+	for key in settings.keys():
+		ai_config[key] = settings[key]
+	config["ai"] = ai_config
+	controlled_player = str(ai_config.get("controlled_player", "p1"))
+	_create_policy()
+	last_decision_signature = {}
+	_publish({
+		"state": "configured",
+		"reason": "waiting for Start AI",
+		"player": controlled_player,
+		"difficulty": ai_config.get("difficulty", "strong"),
+		"playstyle": ai_config.get("playstyle", "balanced"),
+	})
+
+
+func set_ai_enabled(value: bool) -> void:
+	ai_enabled = value
+	last_decision_signature = {}
+	_publish({
+		"state": "armed" if ai_enabled else "paused",
+		"reason": "offline/local",
+		"player": controlled_player,
+		"difficulty": config.get("ai", {}).get("difficulty", "strong"),
+		"playstyle": config.get("ai", {}).get("playstyle", "balanced"),
+	})
+
+
+func resume_current_turn() -> void:
+	if not ai_enabled or game == null or not is_instance_valid(game):
+		return
+	if controlled_player in ["p1", "both"]:
+		_decide_for_player("p1", game.p1)
+	if controlled_player in ["p2", "both"]:
+		_decide_for_player("p2", game.p2)
 
 
 func on_game_started(next_game, _match_data: Dictionary = {}) -> void:
@@ -67,8 +106,13 @@ func on_game_started(next_game, _match_data: Dictionary = {}) -> void:
 		"game_instance_id": match_instance_id,
 		"controlled_player": controlled_player,
 		"difficulty": config.get("ai", {}).get("difficulty", "strong"),
+		"playstyle": config.get("ai", {}).get("playstyle", "balanced"),
 	})
-	_publish({"state": "attached", "reason": "native game_started hook", "game_instance_id": match_instance_id})
+	_publish({
+		"state": "attached" if ai_enabled else "paused",
+		"reason": "native game_started hook",
+		"game_instance_id": match_instance_id,
+	})
 	print("YOMI Neural native hook: game_started (%s)" % match_instance_id)
 
 
@@ -76,6 +120,9 @@ func on_player_actionable(next_game, fighter) -> void:
 	if not _ensure_game(next_game):
 		return
 	if fighter == null or not is_instance_valid(fighter):
+		return
+	if not ai_enabled:
+		_publish({"state": "paused", "reason": "configure YOMI Neural, then press Start AI"})
 		return
 	var gate = safety_gate.evaluate(get_tree())
 	if not bool(gate.get("allowed", false)):
@@ -112,6 +159,7 @@ func on_game_ended(next_game, winner) -> void:
 		match_instance_id = int(next_game.get_instance_id())
 	_finalize_match(winner)
 	attached = false
+	ai_enabled = false
 	game = null
 	match_instance_id = 0
 	last_decision_signature = {}
@@ -129,6 +177,8 @@ func _ensure_game(next_game) -> bool:
 
 
 func _decide_for_player(player_id: String, fighter) -> void:
+	if not ai_enabled:
+		return
 	if game == null or not is_instance_valid(game) or fighter == null or not is_instance_valid(fighter):
 		return
 	var buttons = action_enumerator.find_for_player(get_tree(), player_id)
@@ -154,15 +204,27 @@ func _decide_for_player(player_id: String, fighter) -> void:
 	if selected.empty():
 		return
 	var result = action_applier.apply(selected, fighter, buttons)
+	var self_state = state.get("self", {})
+	var opponent_state = state.get("opponent", {})
+	var self_position = self_state.get("position", {})
+	var opponent_position = opponent_state.get("position", {})
+	var distance = _dictionary_distance(self_position, opponent_position)
 	var event = {
 		"type": "decision",
 		"timestamp": OS.get_unix_time(),
 		"tick": state.get("tick", 0),
 		"player": player_id,
 		"selected": selected.get("name", ""),
+		"selected_category": selected.get("category", ""),
 		"candidates": selected.get("candidates", []),
 		"opponent_prediction": prediction,
 		"difficulty": selected.get("difficulty", config.get("ai", {}).get("difficulty", "strong")),
+		"playstyle": selected.get("playstyle", config.get("ai", {}).get("playstyle", "balanced")),
+		"self_position": self_position,
+		"opponent_position": opponent_position,
+		"distance": distance,
+		"self_state": self_state.get("current_state", ""),
+		"opponent_state": opponent_state.get("current_state", ""),
 		"applied": result.get("applied", false),
 		"apply_path": result.get("path", ""),
 	}
@@ -173,10 +235,21 @@ func _decide_for_player(player_id: String, fighter) -> void:
 		"state": "decision_applied" if result.get("applied", false) else "apply_failed",
 		"player": player_id,
 		"selected": selected.get("name", ""),
+		"selected_category": selected.get("category", ""),
 		"candidates": selected.get("candidates", []),
 		"opponent_prediction": prediction,
+		"self_position": self_position,
+		"opponent_position": opponent_position,
+		"distance": distance,
 		"reason": result.get("error", "offline/local"),
 	})
+
+
+func _create_policy() -> void:
+	var policy_name = str(config.get("ai", {}).get("policy", "heuristic"))
+	var policy_path = "/../ai/RandomPolicy.gd" if policy_name == "random" else "/../ai/HeuristicPolicy.gd"
+	policy = load(_base_dir() + policy_path).new()
+	policy.configure(config.get("ai", {}))
 
 
 func _reset_match_stats() -> void:
@@ -205,6 +278,7 @@ func _finalize_match(winner = null) -> void:
 		"winner": winner_id,
 		"policy": config.get("ai", {}).get("policy", "heuristic"),
 		"difficulty": config.get("ai", {}).get("difficulty", "strong"),
+		"playstyle": config.get("ai", {}).get("playstyle", "balanced"),
 		"end_tick": int(_read(game, "current_tick", 0)),
 		"p1_hp": int(_read(game.p1, "hp", 0)),
 		"p2_hp": int(_read(game.p2, "hp", 0)),
@@ -251,9 +325,13 @@ func _opponent_prediction(player_id: String, state: Dictionary) -> Dictionary:
 		return {}
 	var me = state.get("self", {}).get("position", {})
 	var opponent = state.get("opponent", {}).get("position", {})
-	var dx = float(me.get("x", 0)) - float(opponent.get("x", 0))
-	var dy = float(me.get("y", 0)) - float(opponent.get("y", 0))
-	return opponent_models[player_id].probabilities(sqrt(dx * dx + dy * dy))
+	return opponent_models[player_id].probabilities(_dictionary_distance(me, opponent))
+
+
+func _dictionary_distance(a: Dictionary, b: Dictionary) -> float:
+	var dx = float(a.get("x", 0)) - float(b.get("x", 0))
+	var dy = float(a.get("y", 0)) - float(b.get("y", 0))
+	return sqrt(dx * dx + dy * dy)
 
 
 func _fighter_distance(a, b) -> float:
@@ -270,9 +348,7 @@ func _fighter_distance(a, b) -> float:
 	var b_pos = b.get_pos()
 	if not (a_pos is Dictionary) or not (b_pos is Dictionary):
 		return -1.0
-	var dx = float(a_pos.get("x", 0)) - float(b_pos.get("x", 0))
-	var dy = float(a_pos.get("y", 0)) - float(b_pos.get("y", 0))
-	return sqrt(dx * dx + dy * dy)
+	return _dictionary_distance(a_pos, b_pos)
 
 
 func _on_fighter_action_selected(action, data, extra, actor_id: String) -> void:
