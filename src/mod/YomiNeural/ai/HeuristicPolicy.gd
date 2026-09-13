@@ -15,12 +15,12 @@ func configure(config: Dictionary) -> void:
 			weights[key] = configured[key]
 
 
-func choose(state: Dictionary, actions: Array) -> Dictionary:
+func choose(state: Dictionary, actions: Array, prediction: Dictionary = {}) -> Dictionary:
 	if actions.empty():
 		return {}
 	var candidates = []
 	for action in actions:
-		var score = _score(state, action)
+		var score = _score(state, action, prediction)
 		candidates.append({"name": action.get("name", ""), "score": score})
 	candidates.sort_custom(self, "_candidate_before")
 	var selected_name = str(candidates[0]["name"])
@@ -32,7 +32,7 @@ func choose(state: Dictionary, actions: Array) -> Dictionary:
 	return actions[0]
 
 
-func _score(state: Dictionary, action: Dictionary) -> float:
+func _score(state: Dictionary, action: Dictionary, prediction: Dictionary = {}) -> float:
 	var me = state.get("self", {})
 	var opponent = state.get("opponent", {})
 	var distance = _distance(me.get("position", {}), opponent.get("position", {}))
@@ -55,7 +55,25 @@ func _score(state: Dictionary, action: Dictionary) -> float:
 		score += 1.0
 	if category == "movement" and distance > 200:
 		score += 0.4
+	score += _prediction_adjustment(category, prediction)
 	return score
+
+
+func _prediction_adjustment(category: String, prediction: Dictionary) -> float:
+	if prediction.empty():
+		return 0.0
+	var attack = float(prediction.get("attack", 0.0))
+	var block = float(prediction.get("block", 0.0))
+	var movement = float(prediction.get("movement", 0.0))
+	if category == "defense":
+		return attack * 2.0
+	if category == "grab":
+		return block * 2.4
+	if category == "attack":
+		return movement * 0.7 - block * 0.5
+	if category == "movement":
+		return attack * 0.4
+	return 0.0
 
 
 func _candidate_before(a: Dictionary, b: Dictionary) -> bool:

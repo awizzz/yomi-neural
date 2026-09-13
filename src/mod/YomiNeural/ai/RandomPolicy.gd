@@ -8,7 +8,7 @@ func configure(config: Dictionary) -> void:
 	rng.seed = seed_value
 
 
-func choose(_state: Dictionary, actions: Array) -> Dictionary:
+func choose(_state: Dictionary, actions: Array, _prediction: Dictionary = {}) -> Dictionary:
 	if actions.empty():
 		return {}
 	var index = rng.randi_range(0, actions.size() - 1)

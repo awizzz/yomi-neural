@@ -22,6 +22,14 @@ func update_snapshot(snapshot: Dictionary) -> void:
 		lines.append("Selected: %s" % str(snapshot["selected"]))
 	if snapshot.has("reason"):
 		lines.append("Gate: %s" % str(snapshot["reason"]))
+	var prediction = snapshot.get("opponent_prediction", {})
+	if prediction is Dictionary and not prediction.empty():
+		lines.append("Opponent: atk %.0f%% block %.0f%% move %.0f%% grab %.0f%%" % [
+			float(prediction.get("attack", 0.0)) * 100.0,
+			float(prediction.get("block", 0.0)) * 100.0,
+			float(prediction.get("movement", 0.0)) * 100.0,
+			float(prediction.get("grab", 0.0)) * 100.0,
+		])
 	var candidates = snapshot.get("candidates", [])
 	if candidates is Array and not candidates.empty():
 		lines.append("Candidates:")

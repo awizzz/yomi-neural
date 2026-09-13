@@ -11,7 +11,7 @@ var state_extractor = null
 var action_enumerator = null
 var action_applier = null
 var policy = null
-var opponent_model = null
+var opponent_models := {}
 var telemetry = null
 var overlay = null
 var last_status := {}
@@ -30,7 +30,8 @@ func configure(next_config: Dictionary, debug_overlay) -> void:
 	var policy_path = "/../ai/RandomPolicy.gd" if policy_name == "random" else "/../ai/HeuristicPolicy.gd"
 	policy = load(_base_dir() + policy_path).new()
 	policy.configure(config.get("ai", {}))
-	opponent_model = load(_base_dir() + "/../ai/OpponentModel.gd").new()
+	for player_id in ["p1", "p2"]:
+		opponent_models[player_id] = load(_base_dir() + "/../ai/OpponentModel.gd").new()
 	telemetry = load(_base_dir() + "/../telemetry/Telemetry.gd").new()
 	telemetry.configure(config.get("debug", {}))
 	set_process(true)
@@ -58,6 +59,7 @@ func _attach(next_game) -> void:
 	else:
 		_publish({"state": "incompatible", "reason": "player_actionable signal missing"})
 		return
+	_connect_action_observers()
 	attached = true
 	_publish({"state": "attached", "reason": "offline/local safety gate passed"})
 	call_deferred("_on_player_actionable")
@@ -94,7 +96,8 @@ func _decide_for_player(player_id: String) -> void:
 	if str(last_decision_signature.get(player_id, "")) == signature:
 		return
 	last_decision_signature[player_id] = signature
-	var selected = policy.choose(state, actions)
+	var prediction = _opponent_prediction(player_id, state)
+	var selected = policy.choose(state, actions, prediction)
 	if selected.empty():
 		return
 	var result = action_applier.apply(selected, fighter)
@@ -104,6 +107,7 @@ func _decide_for_player(player_id: String) -> void:
 		"player": player_id,
 		"selected": selected.get("name", ""),
 		"candidates": selected.get("candidates", []),
+		"opponent_prediction": prediction,
 		"applied": result.get("applied", false),
 		"apply_path": result.get("path", ""),
 	}
@@ -113,8 +117,48 @@ func _decide_for_player(player_id: String) -> void:
 		"player": player_id,
 		"selected": selected.get("name", ""),
 		"candidates": selected.get("candidates", []),
+		"opponent_prediction": prediction,
 		"reason": result.get("error", "offline/local"),
 	})
+
+
+func _connect_action_observers() -> void:
+	for actor_id in ["p1", "p2"]:
+		var fighter = game.p1 if actor_id == "p1" else game.p2
+		if fighter == null or not fighter.has_signal("action_selected"):
+			continue
+		if not fighter.is_connected("action_selected", self, "_on_fighter_action_selected"):
+			fighter.connect("action_selected", self, "_on_fighter_action_selected", [actor_id])
+
+
+func _on_fighter_action_selected(action, _data, _extra, actor_id: String) -> void:
+	if game == null:
+		return
+	for observer_id in ["p1", "p2"]:
+		if observer_id == actor_id or not opponent_models.has(observer_id):
+			continue
+		var observer = game.p1 if observer_id == "p1" else game.p2
+		var actor = game.p1 if actor_id == "p1" else game.p2
+		var distance = _fighter_distance(observer, actor)
+		opponent_models[observer_id].observe(str(action), "", distance)
+
+
+func _opponent_prediction(player_id: String, state: Dictionary) -> Dictionary:
+	if not opponent_models.has(player_id):
+		return {}
+	var me = state.get("self", {}).get("position", {})
+	var opponent = state.get("opponent", {}).get("position", {})
+	var dx = float(me.get("x", 0)) - float(opponent.get("x", 0))
+	var dy = float(me.get("y", 0)) - float(opponent.get("y", 0))
+	return opponent_models[player_id].probabilities(sqrt(dx * dx + dy * dy))
+
+
+func _fighter_distance(a, b) -> float:
+	if a == null or b == null or not a.has_method("get_pos") or not b.has_method("get_pos"):
+		return -1.0
+	var a_pos = a.get_pos()
+	var b_pos = b.get_pos()
+	return a_pos.distance_to(b_pos)
 
 
 func _controlled_players() -> Array:

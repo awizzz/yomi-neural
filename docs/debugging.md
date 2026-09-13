@@ -8,7 +8,7 @@ Decision telemetry is appended to:
 user://yomi_neural/telemetry/decisions.jsonl
 ```
 
-Each line records the Unix timestamp, game tick, controlled player, selected action, candidate scores and whether the native action hook accepted the decision.
+Each line records the Unix timestamp, game tick, controlled player, selected action, candidate scores, current opponent-behavior probabilities and whether the native action hook accepted the decision.
 
 Useful failure states:
 

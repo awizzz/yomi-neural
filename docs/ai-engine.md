@@ -8,7 +8,9 @@ The score is deliberately small and inspectable. It is not presented as frame-pe
 
 ## Opponent model
 
-`OpponentModel` uses Laplace-smoothed counts for broad behavior buckets: block, attack, movement, grab, jump, burst and other. The Python implementation can also condition on coarse distance bands after enough observations exist.
+`OpponentModel` uses Laplace-smoothed counts for broad behavior buckets: block, attack, movement, grab, jump, burst and other. Both the Python and GDScript implementations condition on coarse distance bands after enough observations exist.
+
+The live controller subscribes to each fighter's `action_selected` signal. It maintains one model from each player's point of view, so `controlled_player=both` does not mix the two histories. The resulting probabilities are added to telemetry/debug output and provide a small heuristic adjustment: repeated blocking increases grab preference, repeated attacks increase defensive preference, and movement changes attack pressure slightly.
 
 This is match behavior only. It does not store names, Steam IDs or profile data.
 

@@ -28,6 +28,18 @@ class PolicyTests(unittest.TestCase):
         decision = HeuristicPolicy().choose(sample_state(actions))
         self.assertEqual(decision.action.name, "Heavy")
 
+    def test_heuristic_uses_learned_block_habit(self):
+        actions = (
+            Action("Jab", category="attack", startup=5, recovery=8, range=70, damage=80),
+            Action("Grab", category="grab", startup=5, recovery=8, range=70, damage=80),
+        )
+        policy = HeuristicPolicy()
+        for _ in range(12):
+            policy.opponent_model.observe("Block", "block", 45)
+        decision = policy.choose(sample_state(actions))
+        self.assertEqual(decision.action.name, "Grab")
+        self.assertIn("opponent_model", decision.candidates[0].terms)
+
     def test_whiffing_move_is_penalized(self):
         state = GameState(
             self_state=FighterState(1000, 1000, Vec2(0, 0)),

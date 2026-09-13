@@ -7,7 +7,7 @@ This file distinguishes implemented code from behavior that has been validated i
 | Normalized Python state model | yes | yes | n/a |
 | Random policy | yes | yes | no |
 | Heuristic policy | yes | yes | no |
-| Opponent frequency model | yes | yes | no |
+| Opponent frequency model | yes, live wiring included | yes + structural checks | no |
 | Expectimax interface | yes | yes | no simulator yet |
 | GDScript state extraction | yes | static/review only | no |
 | Dynamic action enumeration | yes | static/review only | no |

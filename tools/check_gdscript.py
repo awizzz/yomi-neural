@@ -21,6 +21,8 @@ REQUIRED_MARKERS = {
         "player_actionable",
         'controlled_player == "both"',
         "last_decision_signature",
+        "_on_fighter_action_selected",
+        "opponent_prediction",
     ],
 }
 

@@ -38,12 +38,32 @@ class HeuristicPolicy:
     def choose(self, state: GameState) -> Decision:
         if not state.available_actions:
             raise ValueError("no legal actions")
-        scored = tuple(
-            sorted(
-                (score_action(state, action, self.weights) for action in state.available_actions),
-                key=lambda item: (-item.total, item.action),
+        prediction = self.opponent_model.probabilities(state.distance)
+        candidates = []
+        for action in state.available_actions:
+            base = score_action(state, action, self.weights)
+            adjustment = self._prediction_adjustment(action.category, prediction)
+            terms = dict(base.terms)
+            terms["opponent_model"] = adjustment
+            candidates.append(
+                CandidateScore(action=base.action, total=base.total + adjustment, terms=terms)
             )
-        )
+        scored = tuple(sorted(candidates, key=lambda item: (-item.total, item.action)))
         best_name = scored[0].action
         action = next(action for action in state.available_actions if action.name == best_name)
         return Decision(action=action, candidates=scored, policy="heuristic")
+
+    @staticmethod
+    def _prediction_adjustment(category: str, prediction: dict[str, float]) -> float:
+        if category in {"block", "defense", "dodge"}:
+            return prediction.get("attack", 0.0) * 2.0
+        if category in {"grab", "throw"}:
+            return prediction.get("block", 0.0) * 2.4
+        if category == "attack":
+            return (
+                prediction.get("movement", 0.0) * 0.7
+                - prediction.get("block", 0.0) * 0.5
+            )
+        if category in {"movement", "dash"}:
+            return prediction.get("attack", 0.0) * 0.4
+        return 0.0
