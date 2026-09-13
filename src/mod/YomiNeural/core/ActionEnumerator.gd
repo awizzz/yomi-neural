@@ -24,16 +24,17 @@ func enumerate(action_buttons, fighter) -> Array:
 		if _read(button, "visible", true) == false or _read(button, "disabled", false) == true:
 			continue
 		var state = _read(button, "state", null)
+		var hitbox_stats = _hitbox_stats(state)
 		var action = {
 			"name": str(_read(button, "action_name", "")),
 			"label": _label(button, state),
 			"category": _category(button, state),
-			"startup": _int_or_null(state, ["startup", "startup_frames", "iasa"]),
-			"active": _int_or_null(state, ["active", "active_frames"]),
-			"recovery": _int_or_null(state, ["recovery", "recovery_frames"]),
-			"damage": _int_or_null(state, ["damage", "base_damage"]),
-			"range": _float_or_null(state, ["range", "attack_range"]),
-			"meter_cost": int(_first_property(state, ["meter_cost", "super_cost"], 0)),
+			"startup": hitbox_stats.get("startup"),
+			"active": hitbox_stats.get("active"),
+			"recovery": _recovery(state, hitbox_stats.get("startup")),
+			"damage": hitbox_stats.get("damage"),
+			"range": hitbox_stats.get("range"),
+			"meter_cost": int(_first_property(state, ["super_level_", "super_level", "meter_cost", "super_cost"], 0)),
 			"button": button,
 			"data": _default_data(button),
 			"extra": _default_extra(fighter),
@@ -51,19 +52,76 @@ func _label(button, state) -> String:
 
 
 func _category(button, state) -> String:
-	var explicit = _first_property(state, ["category", "action_type", "type"], "")
-	if str(explicit) != "":
-		return str(explicit).to_lower()
 	var name = str(_read(button, "action_name", "")).to_lower()
-	if "block" in name or "parry" in name:
+	if "parry" in name or "block" in name or name == "defensiveburst":
 		return "defense"
 	if "grab" in name or "throw" in name:
 		return "grab"
-	if "dash" in name or "walk" in name or "jump" in name:
+	if (
+		"dash" in name
+		or "teleport" in name
+		or "roll" in name
+		or "walk" in name
+		or "jump" in name
+		or name in ["fall", "wait", "continue"]
+	):
 		return "movement"
-	if name in ["wait", "hold"]:
-		return "wait"
+	if state != null and typeof(state) == TYPE_OBJECT and is_instance_valid(state):
+		if state.has_method("get_ui_category"):
+			var ui_category = str(state.call("get_ui_category")).to_lower()
+			if ui_category in ["movement", "attack", "special", "super", "defense"]:
+				return ui_category
+		var type_value = _read(state, "type", null)
+		if type_value != null:
+			var mapping = {
+				0: "movement",
+				1: "attack",
+				2: "special",
+				3: "super",
+				4: "defense",
+			}
+			if mapping.has(int(type_value)):
+				return mapping[int(type_value)]
 	return "attack"
+
+
+func _hitbox_stats(state) -> Dictionary:
+	if state == null or typeof(state) != TYPE_OBJECT or not is_instance_valid(state):
+		return {"startup": null, "active": null, "damage": null, "range": null}
+	var nodes = _read(state, "all_hitbox_nodes", [])
+	if not (nodes is Array) or nodes.empty():
+		return {"startup": null, "active": null, "damage": 0, "range": 0.0}
+	var startup = null
+	var active = 0
+	var damage = 0
+	var reach = 0.0
+	for hitbox in nodes:
+		if hitbox == null or typeof(hitbox) != TYPE_OBJECT or not is_instance_valid(hitbox):
+			continue
+		var start_tick = int(_read(hitbox, "start_tick", _read(state, "earliest_hitbox", 0)))
+		startup = start_tick if startup == null else min(int(startup), start_tick)
+		active = max(active, int(_read(hitbox, "active_ticks", 0)))
+		damage = max(damage, int(_read(hitbox, "damage", 0)))
+		var x = abs(float(_read(hitbox, "x", 0)))
+		var width = abs(float(_read(hitbox, "width", 0)))
+		reach = max(reach, x + width)
+	return {
+		"startup": startup,
+		"active": active,
+		"damage": damage,
+		"range": reach,
+	}
+
+
+func _recovery(state, startup):
+	if state == null or typeof(state) != TYPE_OBJECT or not is_instance_valid(state):
+		return null
+	var anim_length = int(_read(state, "anim_length", 0))
+	var iasa = int(_read(state, "iasa_at", -1))
+	var usable_until = iasa if iasa >= 0 else anim_length
+	if startup == null:
+		return max(0, usable_until)
+	return max(0, usable_until - int(startup))
 
 
 func _default_data(button):
