@@ -5,6 +5,7 @@ CONTROLLER = ROOT / "src" / "mod" / "YomiNeural" / "controllers" / "AiController
 ACTION_APPLIER = ROOT / "src" / "mod" / "YomiNeural" / "core" / "ActionApplier.gd"
 ACTION_ENUMERATOR = ROOT / "src" / "mod" / "YomiNeural" / "core" / "ActionEnumerator.gd"
 HEURISTIC_POLICY = ROOT / "src" / "mod" / "YomiNeural" / "ai" / "HeuristicPolicy.gd"
+OPPONENT_MODEL = ROOT / "src" / "mod" / "YomiNeural" / "ai" / "OpponentModel.gd"
 CONFIG_PANEL = ROOT / "src" / "mod" / "YomiNeural" / "ui" / "ConfigPanel.gd"
 MOD_MAIN = ROOT / "src" / "mod" / "YomiNeural" / "ModMain.gd"
 DEFAULT_CONFIG = ROOT / "config" / "default.json"
@@ -120,3 +121,25 @@ def test_decision_telemetry_includes_positions_distance_and_commit_state() -> No
     assert '"commit_state": commit_state' in controller
     assert '"type": "action_committed"' in controller
     assert '"type": "player_actionable"' in controller
+
+
+def test_no_mercy_policy_breaks_stagnant_repetition() -> None:
+    policy = HEURISTIC_POLICY.read_text(encoding="utf-8")
+
+    assert 'var recent_actions := {"p1": [], "p2": []}' in policy
+    assert 'var stagnation_counts := {"p1": 0, "p2": 0}' in policy
+    assert "func _update_tactical_memory" in policy
+    assert "func _trailing_repeat_count" in policy
+    assert '"no-mercy":' in policy
+    assert "if stagnation >= 3:" in policy
+    assert "breaker = min(10.0" in policy
+    assert "effective_reach = (reach * 0.72)" in policy
+
+
+def test_opponent_model_ignores_engine_continuations() -> None:
+    source = OPPONENT_MODEL.read_text(encoding="utf-8")
+
+    assert '"continueauto"' in source
+    assert 'if normalized in ["continue", "continueauto", "wait", "hold", "fall", ""]:' in source
+    assert 'or "roll" in value' in source
+    assert 'return "attack" if action_name.strip_edges() != "" else "other"' in source
