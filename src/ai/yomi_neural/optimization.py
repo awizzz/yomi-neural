@@ -48,7 +48,10 @@ class DiOptimizer:
         if not options:
             raise ValueError("no DI directions")
         candidates = tuple(
-            DiCandidate(direction=direction, score=self._score(self.simulator.step_di(state, direction)))
+            DiCandidate(
+                direction=direction,
+                score=self._score(self.simulator.step_di(state, direction)),
+            )
             for direction in options
         )
         ranked = tuple(
