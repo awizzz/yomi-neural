@@ -47,11 +47,15 @@ func _process(_delta: float) -> void:
 	if not _has_current_game():
 		_publish({"state": "waiting_for_game"})
 		return
+	var current_game = Global.current_game
+	if current_game == null or not bool(_read(current_game, "game_started", false)):
+		_publish({"state": "waiting_for_game_start"})
+		return
 	var gate = safety_gate.evaluate(get_tree())
 	if not bool(gate.get("allowed", false)):
 		_publish({"state": "blocked", "reason": gate.get("reason", "safety gate")})
 		return
-	_attach(Global.current_game)
+	_attach(current_game)
 
 
 func _attach(next_game) -> void:
@@ -68,7 +72,6 @@ func _attach(next_game) -> void:
 	_reset_match_stats()
 	attached = true
 	_publish({"state": "attached", "reason": "offline/local safety gate passed"})
-	call_deferred("_on_player_actionable")
 
 
 func _on_player_actionable() -> void:

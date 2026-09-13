@@ -23,7 +23,7 @@
     "overlay": true,
     "telemetry": true,
     "log_level": "INFO",
-    "simulation_probe": true
+    "simulation_probe": false
   },
   "multiplayer": {
     "network_control_enabled": false,
