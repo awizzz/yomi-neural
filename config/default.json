@@ -2,6 +2,7 @@
   "ai": {
     "policy": "heuristic",
     "difficulty": "strong",
+    "playstyle": "balanced",
     "think_time_ms": 350,
     "max_depth": 2,
     "beam_width": 12,
