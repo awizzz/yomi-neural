@@ -2,6 +2,8 @@ extends Reference
 
 const GAME_SCENE_PATH := "res://Game.tscn"
 const DEFAULT_MAX_TICKS := 120
+const REQUIRED_GAME_METHODS := ["copy_to", "get_player", "simulate_one_tick", "is_waiting_on_player"]
+const REQUIRED_FIGHTER_PROPERTIES := ["hp", "queued_action", "queued_data", "queued_extra"]
 
 var owner_node = null
 var state_extractor = null
@@ -13,19 +15,47 @@ func configure(next_owner, next_state_extractor) -> void:
 
 
 func capability(source_game) -> Dictionary:
+	var checks = diagnostics(source_game)
+	for check in checks:
+		if not bool(check.get("ok", false)):
+			return _unsupported(str(check.get("reason", "runtime contract failed")), checks)
+	return {
+		"supported": true,
+		"reason": "native ghost primitives available",
+		"checks": checks,
+	}
+
+
+func diagnostics(source_game) -> Array:
+	var checks = []
 	if owner_node == null or not is_instance_valid(owner_node):
-		return _unsupported("simulation owner is unavailable")
+		checks.append(_check(false, "simulation owner is unavailable"))
+		return checks
+	var tree = owner_node.get_tree()
+	checks.append(_check(tree != null, "scene tree unavailable"))
+	if tree == null:
+		return checks
+	checks.append(_check(tree.network_peer == null, "network peer active"))
+	checks.append(_check(source_game != null and is_instance_valid(source_game), "source game unavailable"))
 	if source_game == null or not is_instance_valid(source_game):
-		return _unsupported("source game is unavailable")
-	for method_name in ["copy_to", "get_player", "simulate_one_tick", "is_waiting_on_player"]:
-		if not source_game.has_method(method_name):
-			return _unsupported("missing game method: %s" % method_name)
-	if _read(source_game, "match_data", null) == null:
-		return _unsupported("source game has no match_data")
-	var scene = load(GAME_SCENE_PATH)
-	if scene == null:
-		return _unsupported("Game.tscn is unavailable")
-	return {"supported": true, "reason": "native ghost primitives available"}
+		return checks
+	checks.append(_check(bool(_read(source_game, "game_started", false)), "source game not started"))
+	for method_name in REQUIRED_GAME_METHODS:
+		checks.append(_check(source_game.has_method(method_name), "missing game method: %s" % method_name))
+	var match_data = _read(source_game, "match_data", null)
+	checks.append(_check(match_data is Dictionary, "source game match_data is not a dictionary"))
+	if match_data is Dictionary:
+		checks.append(_check(match_data.has("selected_characters"), "match_data missing selected_characters"))
+		checks.append(_check(match_data.has("seed"), "match_data missing seed"))
+	var p1 = _read(source_game, "p1", null)
+	var p2 = _read(source_game, "p2", null)
+	checks.append(_check(p1 != null and p2 != null, "source fighters unavailable"))
+	if p1 != null:
+		checks.append(_fighter_contract(p1, "p1"))
+	if p2 != null:
+		checks.append(_fighter_contract(p2, "p2"))
+	checks.append(_check(load(GAME_SCENE_PATH) != null, "Game.tscn is unavailable"))
+	return checks
 
 
 func simulate_pair(
@@ -37,10 +67,17 @@ func simulate_pair(
 ) -> Dictionary:
 	var support = capability(source_game)
 	if not bool(support.get("supported", false)):
-		return {"ok": false, "error": support.get("reason", "simulation unsupported")}
+		return {
+			"ok": false,
+			"error": support.get("reason", "simulation unsupported"),
+			"checks": support.get("checks", []),
+		}
 	if own_action.empty():
 		return {"ok": false, "error": "own action is empty"}
+	if own_player_id != "p1" and own_player_id != "p2":
+		return {"ok": false, "error": "own_player_id must be p1 or p2"}
 
+	var source_signature = _state_signature(source_game)
 	var scene = load(GAME_SCENE_PATH)
 	var ghost = scene.instance()
 	if ghost == null:
@@ -61,8 +98,18 @@ func simulate_pair(
 
 	# The game's own prediction path creates Game.tscn, starts it, then copies
 	# the live state into it. We use the same public game methods and never tick
-	# the source match.
+	# the source match. The stock UI defers this copy, so a synchronous mismatch
+	# is treated as a hard experimental failure rather than guessed around.
 	source_game.copy_to(ghost)
+	var ghost_signature = _state_signature(ghost)
+	if not _copy_matches(source_signature, ghost_signature):
+		ghost.free()
+		return {
+			"ok": false,
+			"error": "copy verification failed",
+			"source_signature": source_signature,
+			"ghost_signature": ghost_signature,
+		}
 
 	var own_id = 1 if own_player_id == "p1" else 2
 	var opponent_id = 2 if own_id == 1 else 1
@@ -94,9 +141,66 @@ func simulate_pair(
 		"reached_decision": reached_decision,
 		"state": result_state,
 		"game_finished": bool(_read(ghost, "game_finished", false)),
+		"source_signature": source_signature,
+		"ghost_signature": _state_signature(ghost),
 	}
 	ghost.free()
+
+	var source_after = _state_signature(source_game)
+	if to_json(source_after) != to_json(source_signature):
+		return {
+			"ok": false,
+			"error": "live source mutated during ghost simulation",
+			"source_before": source_signature,
+			"source_after": source_after,
+		}
 	return result
+
+
+func _fighter_contract(fighter, label: String) -> Dictionary:
+	for property_name in REQUIRED_FIGHTER_PROPERTIES:
+		if not _has_property(fighter, property_name):
+			return _check(false, "%s missing fighter property: %s" % [label, property_name])
+	return _check(true, "%s fighter contract available" % label)
+
+
+func _state_signature(target_game) -> Dictionary:
+	if target_game == null:
+		return {}
+	var p1 = _read(target_game, "p1", null)
+	var p2 = _read(target_game, "p2", null)
+	return {
+		"tick": int(_read(target_game, "current_tick", -999999)),
+		"p1": _fighter_signature(p1),
+		"p2": _fighter_signature(p2),
+		"objects": _object_count(target_game),
+	}
+
+
+func _fighter_signature(fighter) -> Dictionary:
+	if fighter == null:
+		return {}
+	var pos = fighter.get_pos() if fighter.has_method("get_pos") else Vector2.ZERO
+	return {
+		"hp": int(_read(fighter, "hp", -1)),
+		"x": int(pos.x),
+		"y": int(pos.y),
+	}
+
+
+func _object_count(target_game) -> int:
+	var objects = _read(target_game, "objects", [])
+	if not (objects is Array):
+		return -1
+	var count = 0
+	for obj in objects:
+		if obj != null and is_instance_valid(obj) and not bool(_read(obj, "disabled", false)):
+			count += 1
+	return count
+
+
+func _copy_matches(source_signature: Dictionary, ghost_signature: Dictionary) -> bool:
+	return to_json(source_signature) == to_json(ghost_signature)
 
 
 func _set_queued_action(fighter, action: Dictionary) -> void:
@@ -138,8 +242,21 @@ func _duplicate_value(value):
 	return value
 
 
-func _unsupported(reason: String) -> Dictionary:
-	return {"supported": false, "reason": reason}
+func _check(ok: bool, reason: String) -> Dictionary:
+	return {"ok": ok, "reason": reason}
+
+
+func _unsupported(reason: String, checks: Array = []) -> Dictionary:
+	return {"supported": false, "reason": reason, "checks": checks}
+
+
+func _has_property(target, property_name: String) -> bool:
+	if target == null:
+		return false
+	for info in target.get_property_list():
+		if str(info.get("name", "")) == property_name:
+			return true
+	return false
 
 
 func _read(target, property_name: String, fallback):

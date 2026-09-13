@@ -1,29 +1,32 @@
-# Native simulation adapter
+# Native simulation research
 
-YOMI already has a prediction path; YOMI Neural should reuse it instead of reimplementing combat physics.
+YOMI already contains a prediction system built around a second `Game.tscn` instance. The live game exposes `copy_to(other_game)`, while the ghost game can advance through `simulate_one_tick()` / `simulate_until_ready()` without intentionally ticking the source match.
 
-At the current public source revision, `main.gd` creates a second `Game.tscn`, marks it `is_ghost`, starts it with the current `match_data`, then copies the live match into it with `game.copy_to(ghost_game)`. `game.gd` exposes `simulate_one_tick()` and `simulate_until_ready()`. `copy_to()` copies both fighters, HP, active spawned objects, spawn counters and camera limits.
+`NativeSimulationAdapter.gd` wraps those primitives but remains experimental. Before a simulation it now performs a fail-closed runtime contract check:
 
-`NativeSimulationAdapter.gd` is the first integration layer around those primitives. It:
+- the scene tree must have no active network peer;
+- the source game must be started and expose `copy_to`, `get_player`, `simulate_one_tick`, and `is_waiting_on_player`;
+- `match_data` must be a dictionary with `selected_characters` and `seed`;
+- both fighters must expose HP and queued-action fields;
+- `res://Game.tscn` must be loadable.
 
-1. checks that the current game exposes the required native methods;
-2. creates a detached ghost `Game.tscn` under the mod controller;
-3. calls `start_game()` with a duplicate of the current match data;
-4. copies the live state with `copy_to()`;
-5. queues one own action and, when supplied, one opponent action;
-6. advances only the ghost with `simulate_one_tick()` until the game becomes actionable again or a hard tick budget is reached;
-7. extracts the resulting normalized state and destroys the ghost.
+For each candidate pair the adapter snapshots the live tick, fighter HP/positions and active-object count, initializes a ghost, calls `source_game.copy_to(ghost)`, and verifies that the ghost snapshot exactly matches the source snapshot **before** any candidate action is simulated. After the ghost run it verifies the live snapshot is unchanged. A mismatch returns a structured error instead of silently trusting a bad clone.
 
-The adapter is **not selected by the default AI policy yet**. It has not been executed inside YOMI 1.10.x from this environment. In particular, the direct synchronous `copy_to()` call must be compared against the game's UI prediction path, which currently schedules its copy with `call_deferred()`.
+## Remaining timing question
 
-That distinction matters: if a modded character finishes initialization a frame later than the vanilla scene, synchronous copying could be incomplete. The first in-game smoke test must verify vanilla and representative modded characters before this adapter becomes part of the decision loop.
+The stock prediction UI uses `game.call_deferred("copy_to", ghost_game)`. YOMI Neural currently calls `copy_to` synchronously because search needs a result inside one decision operation. The new snapshot check makes this assumption observable: if synchronous copying is too early in a real 1.10.x runtime, the adapter will return `copy verification failed` and search must stay disabled.
 
-## Runtime checks required before enabling a simulation policy
+This must be tested in-game before `NativeSimulationAdapter` becomes a backend for `SearchPolicy`, `ComboOptimizer`, or `DiOptimizer`.
 
-- the source match is never ticked by the adapter;
-- ghost HP/position/state immediately after `copy_to()` match the source match;
-- one queued action pair produces the same next actionable state as the normal game prediction;
-- repeated simulations from the same state/action pair are deterministic;
-- ghost nodes and projectiles are freed after every candidate;
-- a tick-budget exhaustion is reported and never treated as a valid result;
-- network safety remains checked before simulation and before applying the final action.
+## Smoke-test evidence to capture
+
+For a vanilla local match, record:
+
+1. `capability()` output and all contract checks;
+2. a no-op / low-impact action pair whose pre-simulation ghost signature equals the live signature;
+3. the returned tick count and post-simulation normalized state;
+4. the live signature before and after simulation, which must be identical;
+5. at least one projectile state to exercise object cloning;
+6. a failure sample if any character or mod violates the contract.
+
+Only after these checks pass should search be wired into live action selection.

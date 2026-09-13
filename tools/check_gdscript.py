@@ -12,7 +12,10 @@ REQUIRED_MARKERS = {
     "core/ActionEnumerator.gd": ["P1ActionButtons", "P2ActionButtons"],
     "core/NativeSimulationAdapter.gd": [
         "res://Game.tscn",
+        "tree.network_peer == null",
         "source_game.copy_to(ghost)",
+        "copy verification failed",
+        "live source mutated during ghost simulation",
         "ghost.simulate_one_tick()",
         "ghost.free()",
     ],
