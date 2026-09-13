@@ -66,8 +66,18 @@ def test_match_starts_paused_until_user_configures_ai() -> None:
     assert "if not ai_enabled:" in controller
     assert "controller.set_ai_enabled(false)" in mod_main
     assert "config_panel.show_for_match(config)" in mod_main
-    assert 'start_button.text = "Start AI"' in panel
+    assert 'start_button.text = "Start AI  [Enter]"' in panel
     assert 'signal start_requested(settings)' in panel
+
+
+def test_match_setup_fits_small_viewports_and_has_keyboard_fallback() -> None:
+    panel = CONFIG_PANEL.read_text(encoding="utf-8")
+
+    assert "func _fit_to_viewport()" in panel
+    assert "get_viewport().get_visible_rect().size" in panel
+    assert "description.autowrap = true" in panel
+    assert "panel.rect_position = Vector2(edge, edge)" in panel
+    assert "event.scancode in [KEY_ENTER, KEY_KP_ENTER]" in panel
 
 
 def test_decision_telemetry_includes_positions_and_distance() -> None:
