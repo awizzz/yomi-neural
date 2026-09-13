@@ -5,7 +5,7 @@ const DEFAULT_CONFIG := {
 	"ai": {
 		"policy": "heuristic",
 		"difficulty": "strong",
-		"controlled_player": "p2",
+		"controlled_player": "p1",
 		"weights": {
 			"damage": 1.2,
 			"risk": 1.1,
@@ -47,7 +47,7 @@ func _ready() -> void:
 	controller.configure(config, overlay)
 	if bool(config.get("debug", {}).get("simulation_probe", false)):
 		print("YOMI Neural simulation probe is disabled in the hook-runtime build")
-	print("YOMI Neural 0.0.3 loaded; native GameHooks runtime active; network control disabled")
+	print("YOMI Neural 0.0.4 loaded; native GameHooks runtime active; network control disabled")
 
 
 func yomi_neural_game_started(game_node, match_data: Dictionary) -> void:
