@@ -15,7 +15,8 @@ This file distinguishes implemented code from behavior that has been validated i
 | Debug overlay | yes | static/review only | no |
 | JSONL telemetry | yes | static/review only | no |
 | Network safety gate | yes | regression tested in Python; GDScript checked by validator | no |
-| Sandbox simulation | no | no | no |
+| Native ghost simulation adapter | experimental | structural checks | no |
+| Sandbox simulation policy | no | no | no |
 | DI optimizer | no | no | no |
 | Combo optimizer | no | no | no |
 | AI vs AI local control (`controlled_player=both`) | yes | structural checks | no |

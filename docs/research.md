@@ -73,6 +73,18 @@ YOMI Neural does not copy the bridge code. It uses the observed game-facing cont
 - https://github.com/Snazzah/YOMIRecord
 - https://github.com/Hollikill/YOMI-Hustle-modding
 
+## Native prediction primitives
+
+The current public game source contains a complete ghost/prediction path that is a better basis for search than a reimplementation of combat physics. `main.gd` creates a second `Game.tscn`, marks it as a ghost, starts it with current match data, and copies the live `Game` into it. `game.gd::copy_to()` copies fighters and active world objects. The ghost advances through the normal simulation tick functions and stops when a player becomes actionable.
+
+Relevant source files:
+
+- `main.gd`: `ghost_game`, `_start_ghost()`, `game.call_deferred("copy_to", ghost_game)`;
+- `game.gd`: `copy_to(game)`, `simulate_one_tick()`, `simulate_until_ready()`, `is_waiting_on_player()`;
+- `obj/BaseObj.gd` and character subclasses: object/character-specific `copy_to()` extensions.
+
+This is now represented by `core/NativeSimulationAdapter.gd`, but it remains experimental until the synchronous copy path is verified in a running 1.10.x build. The stock UI prediction uses a deferred copy, so the timing assumption is intentionally documented rather than hidden.
+
 ## Unresolved items
 
 Before calling the mod usable in-game, verify against a local 1.10.0 install:

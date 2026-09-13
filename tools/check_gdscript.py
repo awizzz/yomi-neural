@@ -10,6 +10,12 @@ REQUIRED_MARKERS = {
     "core/SafetyGate.gd": ["NETWORK_CONTROL_COMPILED_IN := false", "tree.network_peer"],
     "core/ActionApplier.gd": ["on_action_selected", "action_selected"],
     "core/ActionEnumerator.gd": ["P1ActionButtons", "P2ActionButtons"],
+    "core/NativeSimulationAdapter.gd": [
+        "res://Game.tscn",
+        "source_game.copy_to(ghost)",
+        "ghost.simulate_one_tick()",
+        "ghost.free()",
+    ],
     "controllers/AiController.gd": [
         "safety_gate.evaluate",
         "player_actionable",
