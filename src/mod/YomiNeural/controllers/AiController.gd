@@ -44,11 +44,11 @@ func configure(next_config: Dictionary, debug_overlay) -> void:
 func _process(_delta: float) -> void:
 	if attached:
 		return
-	if not _has_current_game():
+	var current_game = _current_game()
+	if current_game == null:
 		_publish({"state": "waiting_for_game"})
 		return
-	var current_game = Global.current_game
-	if current_game == null or not bool(_read(current_game, "game_started", false)):
+	if not bool(_read(current_game, "game_started", false)):
 		_publish({"state": "waiting_for_game_start"})
 		return
 	var gate = safety_gate.evaluate(get_tree())
@@ -59,11 +59,12 @@ func _process(_delta: float) -> void:
 
 
 func _attach(next_game) -> void:
-	game = next_game
-	if game == null:
+	if next_game == null or not is_instance_valid(next_game):
 		return
+	game = next_game
 	if game.has_signal("player_actionable"):
-		game.connect("player_actionable", self, "_on_player_actionable")
+		if not game.is_connected("player_actionable", self, "_on_player_actionable"):
+			game.connect("player_actionable", self, "_on_player_actionable")
 	else:
 		_publish({"state": "incompatible", "reason": "player_actionable signal missing"})
 		return
@@ -75,7 +76,9 @@ func _attach(next_game) -> void:
 
 
 func _on_player_actionable() -> void:
-	if game == null or not attached:
+	if game == null or not is_instance_valid(game) or not attached:
+		attached = false
+		game = null
 		return
 	var gate = safety_gate.evaluate(get_tree())
 	if not bool(gate.get("allowed", false)):
@@ -87,6 +90,8 @@ func _on_player_actionable() -> void:
 
 
 func _decide_for_player(player_id: String) -> void:
+	if game == null or not is_instance_valid(game):
+		return
 	var fighter = game.p1 if player_id == "p1" else game.p2
 	if not _fighter_actionable(fighter):
 		return
@@ -136,6 +141,8 @@ func _decide_for_player(player_id: String) -> void:
 
 
 func _connect_match_observers() -> void:
+	if game == null or not is_instance_valid(game):
+		return
 	if game.has_signal("game_won") and not game.is_connected("game_won", self, "_on_game_won"):
 		game.connect("game_won", self, "_on_game_won")
 	if game.has_signal("game_ended") and not game.is_connected("game_ended", self, "_on_game_ended"):
@@ -167,7 +174,7 @@ func _on_game_ended() -> void:
 
 
 func _finalize_match(winner = null) -> void:
-	if match_finished or game == null:
+	if match_finished or game == null or not is_instance_valid(game):
 		return
 	match_finished = true
 	var winner_id = _normalize_winner(winner)
@@ -191,6 +198,8 @@ func _normalize_winner(winner) -> String:
 		return "p1"
 	if winner == 2 or str(winner).to_lower() == "p2":
 		return "p2"
+	if game == null or not is_instance_valid(game):
+		return "draw"
 	var p1_hp = int(_read(game.p1, "hp", 0))
 	var p2_hp = int(_read(game.p2, "hp", 0))
 	if p1_hp > p2_hp:
@@ -201,16 +210,18 @@ func _normalize_winner(winner) -> String:
 
 
 func _connect_action_observers() -> void:
+	if game == null or not is_instance_valid(game):
+		return
 	for actor_id in ["p1", "p2"]:
 		var fighter = game.p1 if actor_id == "p1" else game.p2
-		if fighter == null or not fighter.has_signal("action_selected"):
+		if fighter == null or not is_instance_valid(fighter) or not fighter.has_signal("action_selected"):
 			continue
 		if not fighter.is_connected("action_selected", self, "_on_fighter_action_selected"):
 			fighter.connect("action_selected", self, "_on_fighter_action_selected", [actor_id])
 
 
 func _on_fighter_action_selected(action, _data, _extra, actor_id: String) -> void:
-	if game == null:
+	if game == null or not is_instance_valid(game):
 		return
 	for observer_id in ["p1", "p2"]:
 		if observer_id == actor_id or not opponent_models.has(observer_id):
@@ -232,7 +243,14 @@ func _opponent_prediction(player_id: String, state: Dictionary) -> Dictionary:
 
 
 func _fighter_distance(a, b) -> float:
-	if a == null or b == null or not a.has_method("get_pos") or not b.has_method("get_pos"):
+	if (
+		a == null
+		or b == null
+		or not is_instance_valid(a)
+		or not is_instance_valid(b)
+		or not a.has_method("get_pos")
+		or not b.has_method("get_pos")
+	):
 		return -1.0
 	var a_pos = a.get_pos()
 	var b_pos = b.get_pos()
@@ -248,7 +266,7 @@ func _controlled_players() -> Array:
 
 
 func _fighter_actionable(fighter) -> bool:
-	if fighter == null:
+	if fighter == null or not is_instance_valid(fighter):
 		return false
 	var interruptable = _read(fighter, "state_interruptable", null)
 	if interruptable != null:
@@ -256,21 +274,28 @@ func _fighter_actionable(fighter) -> bool:
 	return true
 
 
+func _current_game():
+	if typeof(Global) == TYPE_NIL:
+		return null
+	var candidate = Global.current_game
+	return candidate if is_instance_valid(candidate) else null
+
+
 func _has_current_game() -> bool:
-	return typeof(Global) != TYPE_NIL and Global.current_game != null
+	return _current_game() != null
 
 
 func _publish(snapshot: Dictionary) -> void:
 	if to_json(snapshot) == to_json(last_status):
 		return
 	last_status = snapshot.duplicate(true)
-	if overlay != null and overlay.has_method("update_snapshot"):
+	if overlay != null and is_instance_valid(overlay) and overlay.has_method("update_snapshot"):
 		overlay.update_snapshot(last_status)
 	emit_signal("status_changed", last_status)
 
 
 func _read(target, property_name: String, fallback):
-	if target == null:
+	if target == null or not is_instance_valid(target):
 		return fallback
 	for info in target.get_property_list():
 		if str(info.get("name", "")) == property_name:
