@@ -32,33 +32,44 @@ def test_singleplayer_default_controls_player_one() -> None:
     assert '"controlled_player": "p1"' in default_config
 
 
-def test_live_actions_select_native_button_before_submission() -> None:
+def test_live_actions_use_full_native_lock_in_coroutine() -> None:
     controller = CONTROLLER.read_text(encoding="utf-8")
     applier = ACTION_APPLIER.read_text(encoding="utf-8")
 
     assert "action_applier.apply(selected, fighter, buttons)" in controller
     assert 'has_method("on_action_selected")' in applier
     assert 'action_buttons.call("on_action_selected", action_name, button)' in applier
-    assert 'current_button.call("get_data")' in applier
-    assert 'action_buttons.call("get_extra")' in applier
-    assert 'action_buttons.call("on_action_submitted", action_name, data, extra)' in applier
-    assert 'action_buttons.set("locked_in", true)' in applier
-    assert '"path": "action_buttons.select_then_submit"' in applier
+    assert 'has_method("_on_submit_pressed")' in applier
+    assert 'action_buttons.call("_on_submit_pressed")' in applier
+    assert 'yield(submission, "completed")' in applier
+    assert '"path": "action_buttons.native_lock_in"' in applier
+    assert '"commit_state"' in applier
 
 
-def test_ai_vs_ai_serializes_only_active_turn_panels() -> None:
+def test_ai_vs_ai_awaits_each_native_submission() -> None:
     controller = CONTROLLER.read_text(encoding="utf-8")
     applier = ACTION_APPLIER.read_text(encoding="utf-8")
 
     assert "var pending_players := []" in controller
     assert "func _queue_decision(player_id: String)" in controller
     assert "func _drain_pending_decisions()" in controller
-    assert 'yield(get_tree(), "idle_frame")' in controller
+    assert "decision_state is GDScriptFunctionState" in controller
+    assert 'yield(decision_state, "completed")' in controller
+    assert "apply_value is GDScriptFunctionState" in controller
+    assert 'yield(apply_value, "completed")' in controller
     assert 'return bool(_read(buttons, "active", false))' in controller
-    assert "_queue_if_actionable(\"p1\")" in controller
-    assert "_queue_if_actionable(\"p2\")" in controller
     assert 'action_buttons.get("active") != true' in applier
     assert '"action panel inactive"' in applier
+
+
+def test_controlled_p2_disables_native_dummy_and_logs_runtime_state() -> None:
+    controller = CONTROLLER.read_text(encoding="utf-8")
+
+    assert "func _disable_native_dummy_for_controlled()" in controller
+    assert 'fighter.set("dummy", false)' in controller
+    assert '"p2_dummy_setting": match_data.get("p2_dummy", null)' in controller
+    assert '"p2_dummy_runtime"' in controller
+    assert '"type": "native_dummy_disabled"' in controller
 
 
 def test_native_action_metadata_drives_tactical_categories() -> None:
@@ -99,10 +110,13 @@ def test_match_setup_fits_small_viewports_and_has_keyboard_fallback() -> None:
     assert "event.scancode in [KEY_ENTER, KEY_KP_ENTER]" in panel
 
 
-def test_decision_telemetry_includes_positions_and_distance() -> None:
+def test_decision_telemetry_includes_positions_distance_and_commit_state() -> None:
     controller = CONTROLLER.read_text(encoding="utf-8")
 
     assert '"self_position": self_position' in controller
     assert '"opponent_position": opponent_position' in controller
     assert '"distance": distance' in controller
     assert '"selected_category": selected.get("category", "")' in controller
+    assert '"commit_state": commit_state' in controller
+    assert '"type": "action_committed"' in controller
+    assert '"type": "player_actionable"' in controller
