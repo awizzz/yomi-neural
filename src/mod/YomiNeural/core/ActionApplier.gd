@@ -10,24 +10,44 @@ func apply(action: Dictionary, fighter, action_buttons = null) -> Dictionary:
 	var data = action.get("data")
 	var extra = _normalize_extra(action.get("extra", {}))
 
-	# In live YOMI, selecting a move on Fighter is not enough to end the turn.
-	# ActionButtons.on_action_submitted() emits turn_ended first, then forwards
-	# the selected action to Fighter. The UI layer listens to turn_ended to mark
-	# the player ready and advance the match, so use that native path whenever
-	# the panel is available.
-	if (
-		action_buttons != null
-		and is_instance_valid(action_buttons)
-		and action_buttons.has_method("on_action_submitted")
-	):
-		# on_action_submitted() itself does not reject inactive panels. Calling
-		# it out of turn emits turn_ended and can poison UILayer.turns_taken.
+	# Live YOMI expects a move to be selected through ActionButtons before it is
+	# submitted. on_action_selected() initializes current_button/current_action,
+	# FighterExtra state and move-specific ActionUIData. Skipping that step can
+	# leave data-heavy moves in an invalid lock-in state even though
+	# on_action_submitted() itself was called successfully.
+	if action_buttons != null and is_instance_valid(action_buttons):
 		if action_buttons.get("active") != true:
 			return {"applied": false, "error": "action panel inactive"}
+		var button = action.get("button")
+		if button == null or not is_instance_valid(button):
+			return {"applied": false, "error": "native action button missing"}
+		if not action_buttons.has_method("on_action_selected"):
+			return {"applied": false, "error": "native selection hook unavailable"}
+		if not action_buttons.has_method("on_action_submitted"):
+			return {"applied": false, "error": "native submit hook unavailable"}
+
+		# Mirror clicking the move button first.
+		action_buttons.call("on_action_selected", action_name, button)
+
+		# Read data only after selection. Character-specific data nodes and
+		# FighterExtra may update during on_action_selected().
+		var current_button = action_buttons.get("current_button")
+		if current_button != null and is_instance_valid(current_button) and current_button.has_method("get_data"):
+			data = current_button.call("get_data")
+		elif button.has_method("get_data"):
+			data = button.call("get_data")
+		if action_buttons.has_method("get_extra"):
+			var native_extra = action_buttons.call("get_extra")
+			if native_extra is Dictionary:
+				extra = _normalize_extra(native_extra)
+
 		action_buttons.call("on_action_submitted", action_name, data, extra)
+		# _on_submit_pressed() normally sets this immediately after submission.
+		# We submit synchronously so AI-vs-AI can serialize players explicitly.
+		action_buttons.set("locked_in", true)
 		return {
 			"applied": true,
-			"path": "action_buttons.on_action_submitted",
+			"path": "action_buttons.select_then_submit",
 			"action": action_name,
 		}
 
