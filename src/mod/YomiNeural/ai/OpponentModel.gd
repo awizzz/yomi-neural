@@ -21,6 +21,12 @@ func _init() -> void:
 
 
 func observe(action_name: String, category: String = "", distance: float = -1.0) -> void:
+	var normalized = action_name.strip_edges().to_lower()
+	# Continue/Wait are engine continuation states, not intentional tactical
+	# choices. Counting them made long animations teach the model that the
+	# opponent was ~90% "other", drowning out real attack/movement tendencies.
+	if normalized in ["continue", "continueauto", "wait", "hold", "fall", ""]:
+		return
 	var bucket = _bucket(action_name, category)
 	global_counts[bucket] = int(global_counts.get(bucket, 0)) + 1
 	if distance >= 0.0:
@@ -74,6 +80,7 @@ func _has_local_sample(distance: float) -> bool:
 
 
 func _bucket(action_name: String, category: String) -> String:
+	var normalized_category = category.to_lower()
 	var value = (category + " " + action_name).to_lower()
 	if "burst" in value:
 		return "burst"
@@ -83,19 +90,37 @@ func _bucket(action_name: String, category: String) -> String:
 		return "grab"
 	if "jump" in value:
 		return "jump"
-	if "dash" in value or "walk" in value or "move" in value or "teleport" in value:
-		return "movement"
 	if (
-		category.to_lower() == "attack"
+		"dash" in value
+		or "walk" in value
+		or "move" in value
+		or "teleport" in value
+		or "roll" in value
+		or "slide" in value
+		or "step" in value
+	):
+		return "movement"
+	if "cancel" in value or "feint" in value:
+		return "other"
+	if (
+		normalized_category in ["attack", "special", "super"]
 		or "attack" in value
 		or "strike" in value
 		or "slash" in value
 		or "kick" in value
 		or "punch" in value
 		or "shoot" in value
+		or "bolt" in value
+		or "geyser" in value
+		or "conjure" in value
+		or "spike" in value
 	):
 		return "attack"
-	return "other"
+	# GameHooks only gives us the native action name here. Most remaining
+	# non-passive character actions are offensive; treating them as attack is
+	# substantially more useful than letting every custom move collapse into
+	# "other" forever.
+	return "attack" if action_name.strip_edges() != "" else "other"
 
 
 func _distance_band(distance: float) -> String:
