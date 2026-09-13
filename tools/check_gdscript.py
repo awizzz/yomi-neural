@@ -10,7 +10,7 @@ REQUIRED_MARKERS = {
     "core/SafetyGate.gd": ["NETWORK_CONTROL_COMPILED_IN := false", "tree.network_peer"],
     "core/ActionApplier.gd": ["on_action_selected", "action_selected"],
     "core/ActionEnumerator.gd": ["P1ActionButtons", "P2ActionButtons"],
-    "controllers/AiController.gd": ["safety_gate.evaluate", "player_actionable"],
+    "controllers/AiController.gd": ["safety_gate.evaluate", "player_actionable", "controlled_player == \"both\"", "last_decision_signature"],
 }
 
 
