@@ -17,6 +17,7 @@ class TelemetryAnalysisTests(unittest.TestCase):
                 "winner": "p1",
                 "end_tick": 240,
                 "decision_counts": {"p1": 2, "p2": 1},
+                "difficulty": "strong",
             },
         ]
         with tempfile.TemporaryDirectory() as directory:
@@ -32,6 +33,7 @@ class TelemetryAnalysisTests(unittest.TestCase):
         self.assertEqual(summary["action_frequency"]["Kick"], 2)
         self.assertEqual(summary["average_decisions_per_match"], 3)
         self.assertEqual(summary["average_end_tick"], 240)
+        self.assertEqual(summary["by_difficulty"]["strong"]["win_rates"]["p1"], 1.0)
 
     def test_invalid_json_reports_line_number(self):
         with tempfile.TemporaryDirectory() as directory:

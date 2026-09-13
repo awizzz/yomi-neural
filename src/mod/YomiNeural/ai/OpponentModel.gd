@@ -5,6 +5,8 @@ const SMOOTHING := 1.0
 
 var global_counts := {}
 var distance_counts := {}
+var transition_counts := {}
+var last_bucket := ""
 
 
 func _init() -> void:
@@ -14,6 +16,8 @@ func _init() -> void:
 		"mid": _empty_counts(),
 		"far": _empty_counts(),
 	}
+	for bucket in BUCKETS:
+		transition_counts[bucket] = _empty_counts()
 
 
 func observe(action_name: String, category: String = "", distance: float = -1.0) -> void:
@@ -23,14 +27,22 @@ func observe(action_name: String, category: String = "", distance: float = -1.0)
 		var band = _distance_band(distance)
 		var local = distance_counts[band]
 		local[bucket] = int(local.get(bucket, 0)) + 1
+	if last_bucket != "":
+		var transitions = transition_counts[last_bucket]
+		transitions[bucket] = int(transitions.get(bucket, 0)) + 1
+	last_bucket = bucket
 
 
 func probabilities(distance: float = -1.0) -> Dictionary:
 	var counts = global_counts
-	if distance >= 0.0:
-		var local = distance_counts[_distance_band(distance)]
-		if _count_total(local) >= 3:
-			counts = local
+	if last_bucket != "":
+		var transitions = transition_counts[last_bucket]
+		if _count_total(transitions) >= 3:
+			counts = transitions
+		elif distance >= 0.0:
+			counts = _distance_or_global(distance)
+	elif distance >= 0.0:
+		counts = _distance_or_global(distance)
 	var denominator = float(_count_total(counts)) + SMOOTHING * float(BUCKETS.size())
 	var result = {}
 	for bucket in BUCKETS:
@@ -39,11 +51,26 @@ func probabilities(distance: float = -1.0) -> Dictionary:
 
 
 func snapshot(distance: float = -1.0) -> Dictionary:
+	var source = "global"
+	if last_bucket != "" and _count_total(transition_counts[last_bucket]) >= 3:
+		source = "after:%s" % last_bucket
+	elif distance >= 0.0 and _has_local_sample(distance):
+		source = "distance:%s" % _distance_band(distance)
 	return {
 		"global_counts": global_counts.duplicate(true),
+		"last_bucket": last_bucket,
+		"source": source,
 		"probabilities": probabilities(distance),
-		"distance_band": _distance_band(distance) if distance >= 0.0 else "global",
 	}
+
+
+func _distance_or_global(distance: float) -> Dictionary:
+	var local = distance_counts[_distance_band(distance)]
+	return local if _count_total(local) >= 3 else global_counts
+
+
+func _has_local_sample(distance: float) -> bool:
+	return _count_total(distance_counts[_distance_band(distance)]) >= 3
 
 
 func _bucket(action_name: String, category: String) -> String:

@@ -59,6 +59,17 @@ class OpponentModelTests(unittest.TestCase):
         self.assertGreater(probabilities["block"], probabilities["attack"])
         self.assertAlmostEqual(sum(probabilities.values()), 1.0)
 
+    def test_model_learns_action_transitions(self):
+        model = OpponentModel()
+        for _ in range(6):
+            model.observe("Block", "block", 50)
+            model.observe("Kick", "attack", 50)
+        model.observe("Block", "block", 50)
+        probabilities = model.probabilities(50)
+        snapshot = model.snapshot(50)
+        self.assertGreater(probabilities["attack"], probabilities["block"])
+        self.assertEqual(snapshot["source"], "after:block")
+
 
 if __name__ == "__main__":
     unittest.main()

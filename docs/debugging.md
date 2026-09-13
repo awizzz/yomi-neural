@@ -28,4 +28,4 @@ When the game emits `game_won` / `game_ended`, the controller appends a `match_e
 PYTHONPATH=src/ai python tools/analyze_telemetry.py /path/to/decisions.jsonl
 ```
 
-The report contains match count, P1/P2/draw win rates, decisions per player, action frequencies, average decisions per match and average end tick.
+The report contains match count, P1/P2/draw win rates, decisions per player, action frequencies, average decisions per match, average end tick, and a breakdown by difficulty profile.

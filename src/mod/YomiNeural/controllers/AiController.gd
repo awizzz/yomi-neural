@@ -115,6 +115,7 @@ func _decide_for_player(player_id: String) -> void:
 		"selected": selected.get("name", ""),
 		"candidates": selected.get("candidates", []),
 		"opponent_prediction": prediction,
+		"difficulty": selected.get("difficulty", config.get("ai", {}).get("difficulty", "strong")),
 		"applied": result.get("applied", false),
 		"apply_path": result.get("path", ""),
 	}
@@ -172,6 +173,8 @@ func _finalize_match(winner = null) -> void:
 		"timestamp": OS.get_unix_time(),
 		"started_at": match_started_unix,
 		"winner": winner_id,
+		"policy": config.get("ai", {}).get("policy", "heuristic"),
+		"difficulty": config.get("ai", {}).get("difficulty", "strong"),
 		"end_tick": int(_read(game, "current_tick", 0)),
 		"p1_hp": int(_read(game.p1, "hp", 0)),
 		"p2_hp": int(_read(game.p2, "hp", 0)),
