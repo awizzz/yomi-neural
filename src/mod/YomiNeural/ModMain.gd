@@ -55,7 +55,7 @@ func _ready() -> void:
 	config_panel.connect("pause_requested", self, "_on_pause_requested")
 	if bool(config.get("debug", {}).get("simulation_probe", false)):
 		print("YOMI Neural simulation probe is disabled in the hook-runtime build")
-	print("YOMI Neural 0.0.8 loaded; native GameHooks runtime active; network control disabled")
+	print("YOMI Neural 0.0.9 loaded; native GameHooks runtime active; network control disabled")
 
 
 func yomi_neural_game_started(game_node, match_data: Dictionary) -> void:
