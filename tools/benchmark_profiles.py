@@ -7,9 +7,8 @@ import time
 from dataclasses import replace
 
 from yomi_neural.model import Action, FighterState, GameState, Vec2, WorldState
-from yomi_neural.profiles import build_heuristic_policy, PROFILES
+from yomi_neural.profiles import PROFILES, build_heuristic_policy
 from yomi_neural.search import SearchPolicy
-
 
 OWN_ACTIONS = (
     Action("Jab", category="attack", startup=4, recovery=7, range=75, damage=75),
