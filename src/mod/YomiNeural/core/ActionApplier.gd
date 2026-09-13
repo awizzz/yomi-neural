@@ -1,7 +1,7 @@
 extends Reference
 
 
-func apply(action: Dictionary, fighter, action_buttons = null) -> Dictionary:
+func apply(action: Dictionary, fighter, action_buttons = null):
 	if fighter == null or not is_instance_valid(fighter):
 		return {"applied": false, "error": "fighter missing"}
 	var action_name = str(action.get("name", ""))
@@ -10,11 +10,11 @@ func apply(action: Dictionary, fighter, action_buttons = null) -> Dictionary:
 	var data = action.get("data")
 	var extra = _normalize_extra(action.get("extra", {}))
 
-	# Live YOMI expects a move to be selected through ActionButtons before it is
-	# submitted. on_action_selected() initializes current_button/current_action,
-	# FighterExtra state and move-specific ActionUIData. Skipping that step can
-	# leave data-heavy moves in an invalid lock-in state even though
-	# on_action_submitted() itself was called successfully.
+	# Live YOMI does more than emit action_selected. A real click first selects
+	# the native button, then _on_submit_pressed() waits two idle frames, waits
+	# for can_lock_in, reads move-specific data and finally submits the action.
+	# Await that exact coroutine so data-heavy moves and AI-vs-AI use the same
+	# lock-in lifecycle as a human player.
 	if action_buttons != null and is_instance_valid(action_buttons):
 		if action_buttons.get("active") != true:
 			return {"applied": false, "error": "action panel inactive"}
@@ -23,32 +23,30 @@ func apply(action: Dictionary, fighter, action_buttons = null) -> Dictionary:
 			return {"applied": false, "error": "native action button missing"}
 		if not action_buttons.has_method("on_action_selected"):
 			return {"applied": false, "error": "native selection hook unavailable"}
-		if not action_buttons.has_method("on_action_submitted"):
-			return {"applied": false, "error": "native submit hook unavailable"}
+		if not action_buttons.has_method("_on_submit_pressed"):
+			return {"applied": false, "error": "native lock-in hook unavailable"}
 
-		# Mirror clicking the move button first.
 		action_buttons.call("on_action_selected", action_name, button)
+		var submission = action_buttons.call("_on_submit_pressed")
+		if submission is GDScriptFunctionState:
+			yield(submission, "completed")
 
-		# Read data only after selection. Character-specific data nodes and
-		# FighterExtra may update during on_action_selected().
-		var current_button = action_buttons.get("current_button")
-		if current_button != null and is_instance_valid(current_button) and current_button.has_method("get_data"):
-			data = current_button.call("get_data")
-		elif button.has_method("get_data"):
-			data = button.call("get_data")
-		if action_buttons.has_method("get_extra"):
-			var native_extra = action_buttons.call("get_extra")
-			if native_extra is Dictionary:
-				extra = _normalize_extra(native_extra)
-
-		action_buttons.call("on_action_submitted", action_name, data, extra)
-		# _on_submit_pressed() normally sets this immediately after submission.
-		# We submit synchronously so AI-vs-AI can serialize players explicitly.
-		action_buttons.set("locked_in", true)
+		# Capture the state immediately after YOMI's own lock-in coroutine
+		# completes. This is intentionally diagnostic as well as defensive.
+		var queued_action = fighter.get("queued_action")
+		var state_interruptable = fighter.get("state_interruptable")
+		var panel_active = action_buttons.get("active")
+		var locked_in = action_buttons.get("locked_in")
 		return {
 			"applied": true,
-			"path": "action_buttons.select_then_submit",
+			"path": "action_buttons.native_lock_in",
 			"action": action_name,
+			"commit_state": {
+				"queued_action": queued_action,
+				"state_interruptable": state_interruptable,
+				"panel_active": panel_active,
+				"locked_in": locked_in,
+			},
 		}
 
 	# Fallback for non-UI/headless contexts. This queues the Fighter action but
