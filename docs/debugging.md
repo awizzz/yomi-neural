@@ -19,3 +19,13 @@ Useful failure states:
 - `apply_failed`: the fighter exposed neither supported native application path.
 
 When a YOMI update breaks integration, verify the current game's signal names and action-button nodes before changing policy code.
+
+## Analyze matches
+
+When the game emits `game_won` / `game_ended`, the controller appends a `match_end` event containing winner, final HP, end tick, decision counts and per-player action counts. Analyze a telemetry file with:
+
+```bash
+PYTHONPATH=src/ai python tools/analyze_telemetry.py /path/to/decisions.jsonl
+```
+
+The report contains match count, P1/P2/draw win rates, decisions per player, action frequencies, average decisions per match and average end tick.

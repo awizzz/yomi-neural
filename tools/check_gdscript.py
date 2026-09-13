@@ -23,6 +23,8 @@ REQUIRED_MARKERS = {
         "last_decision_signature",
         "_on_fighter_action_selected",
         "opponent_prediction",
+        "match_end",
+        "_on_game_won",
     ],
 }
 

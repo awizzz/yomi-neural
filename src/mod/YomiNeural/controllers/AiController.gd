@@ -16,6 +16,10 @@ var telemetry = null
 var overlay = null
 var last_status := {}
 var last_decision_signature := {}
+var match_finished := false
+var match_started_unix := 0
+var decision_counts := {"p1": 0, "p2": 0}
+var action_counts := {"p1": {}, "p2": {}}
 
 
 func configure(next_config: Dictionary, debug_overlay) -> void:
@@ -60,6 +64,8 @@ func _attach(next_game) -> void:
 		_publish({"state": "incompatible", "reason": "player_actionable signal missing"})
 		return
 	_connect_action_observers()
+	_connect_match_observers()
+	_reset_match_stats()
 	attached = true
 	_publish({"state": "attached", "reason": "offline/local safety gate passed"})
 	call_deferred("_on_player_actionable")
@@ -102,6 +108,7 @@ func _decide_for_player(player_id: String) -> void:
 		return
 	var result = action_applier.apply(selected, fighter)
 	var event = {
+		"type": "decision",
 		"timestamp": OS.get_unix_time(),
 		"tick": state.get("tick", 0),
 		"player": player_id,
@@ -112,6 +119,8 @@ func _decide_for_player(player_id: String) -> void:
 		"apply_path": result.get("path", ""),
 	}
 	telemetry.emit(event)
+	if bool(result.get("applied", false)):
+		_record_ai_decision(player_id, str(selected.get("name", "")))
 	_publish({
 		"state": "decision_applied" if result.get("applied", false) else "apply_failed",
 		"player": player_id,
@@ -120,6 +129,69 @@ func _decide_for_player(player_id: String) -> void:
 		"opponent_prediction": prediction,
 		"reason": result.get("error", "offline/local"),
 	})
+
+
+func _connect_match_observers() -> void:
+	if game.has_signal("game_won") and not game.is_connected("game_won", self, "_on_game_won"):
+		game.connect("game_won", self, "_on_game_won")
+	if game.has_signal("game_ended") and not game.is_connected("game_ended", self, "_on_game_ended"):
+		game.connect("game_ended", self, "_on_game_ended")
+
+
+func _reset_match_stats() -> void:
+	match_finished = false
+	match_started_unix = OS.get_unix_time()
+	decision_counts = {"p1": 0, "p2": 0}
+	action_counts = {"p1": {}, "p2": {}}
+
+
+func _record_ai_decision(player_id: String, action_name: String) -> void:
+	decision_counts[player_id] = int(decision_counts.get(player_id, 0)) + 1
+	var player_actions = action_counts.get(player_id, {})
+	player_actions[action_name] = int(player_actions.get(action_name, 0)) + 1
+	action_counts[player_id] = player_actions
+
+
+func _on_game_won(winner) -> void:
+	_finalize_match(winner)
+
+
+func _on_game_ended() -> void:
+	# The game normally follows game_ended with game_won. Deferring gives that
+	# signal a chance to provide an explicit winner first.
+	call_deferred("_finalize_match", null)
+
+
+func _finalize_match(winner = null) -> void:
+	if match_finished or game == null:
+		return
+	match_finished = true
+	var winner_id = _normalize_winner(winner)
+	telemetry.emit({
+		"type": "match_end",
+		"timestamp": OS.get_unix_time(),
+		"started_at": match_started_unix,
+		"winner": winner_id,
+		"end_tick": int(_read(game, "current_tick", 0)),
+		"p1_hp": int(_read(game.p1, "hp", 0)),
+		"p2_hp": int(_read(game.p2, "hp", 0)),
+		"decision_counts": decision_counts.duplicate(true),
+		"action_counts": action_counts.duplicate(true),
+	})
+
+
+func _normalize_winner(winner) -> String:
+	if winner == 1 or str(winner).to_lower() == "p1":
+		return "p1"
+	if winner == 2 or str(winner).to_lower() == "p2":
+		return "p2"
+	var p1_hp = int(_read(game.p1, "hp", 0))
+	var p2_hp = int(_read(game.p2, "hp", 0))
+	if p1_hp > p2_hp:
+		return "p1"
+	if p2_hp > p1_hp:
+		return "p2"
+	return "draw"
 
 
 func _connect_action_observers() -> void:
