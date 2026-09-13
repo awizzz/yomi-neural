@@ -22,6 +22,8 @@ var match_finished := false
 var match_started_unix := 0
 var decision_counts := {"p1": 0, "p2": 0}
 var action_counts := {"p1": {}, "p2": {}}
+var pending_players := []
+var decision_drain_running := false
 
 
 func configure(next_config: Dictionary, debug_overlay) -> void:
@@ -64,6 +66,8 @@ func apply_runtime_settings(settings: Dictionary) -> void:
 func set_ai_enabled(value: bool) -> void:
 	ai_enabled = value
 	last_decision_signature = {}
+	if not ai_enabled:
+		pending_players = []
 	_publish({
 		"state": "armed" if ai_enabled else "paused",
 		"reason": "offline/local",
@@ -76,10 +80,13 @@ func set_ai_enabled(value: bool) -> void:
 func resume_current_turn() -> void:
 	if not ai_enabled or game == null or not is_instance_valid(game):
 		return
+	# The setup panel can be confirmed after GameHooks.player_actionable already
+	# fired. Resume only panels that YOMI currently marks active; submitting to
+	# an inactive panel can corrupt UILayer.turns_taken in AI-vs-AI.
 	if controlled_player in ["p1", "both"]:
-		_decide_for_player("p1", game.p1)
+		_queue_if_actionable("p1")
 	if controlled_player in ["p2", "both"]:
-		_decide_for_player("p2", game.p2)
+		_queue_if_actionable("p2")
 
 
 func on_game_started(next_game, _match_data: Dictionary = {}) -> void:
@@ -132,7 +139,7 @@ func on_player_actionable(next_game, fighter) -> void:
 	var player_id = _player_id(fighter)
 	if not _controls_player(player_id):
 		return
-	_decide_for_player(player_id, fighter)
+	_queue_decision(player_id)
 
 
 func on_player_acted(next_game, actor, action, _data = null, _extra = null) -> void:
@@ -163,6 +170,8 @@ func on_game_ended(next_game, winner) -> void:
 	game = null
 	match_instance_id = 0
 	last_decision_signature = {}
+	pending_players = []
+	decision_drain_running = false
 	_publish({"state": "waiting_for_game_hook", "reason": "match ended"})
 
 
@@ -176,12 +185,52 @@ func _ensure_game(next_game) -> bool:
 	return attached and game != null and is_instance_valid(game) and match_instance_id == next_id
 
 
-func _decide_for_player(player_id: String, fighter) -> void:
+func _queue_if_actionable(player_id: String) -> void:
+	var buttons = action_enumerator.find_for_player(get_tree(), player_id)
+	if _panel_is_actionable(buttons):
+		_queue_decision(player_id)
+
+
+func _queue_decision(player_id: String) -> void:
+	if not ai_enabled or not _controls_player(player_id):
+		return
+	if not pending_players.has(player_id):
+		pending_players.append(player_id)
+	if not decision_drain_running:
+		decision_drain_running = true
+		call_deferred("_drain_pending_decisions")
+
+
+func _drain_pending_decisions() -> void:
+	while ai_enabled and not pending_players.empty():
+		var player_id = str(pending_players.pop_front())
+		if game == null or not is_instance_valid(game):
+			break
+		var fighter = game.p1 if player_id == "p1" else game.p2
+		var buttons = action_enumerator.find_for_player(get_tree(), player_id)
+		if _panel_is_actionable(buttons):
+			_decide_for_player(player_id, fighter, buttons)
+		# Let YOMI process turn_ended/action_selected and refresh both action
+		# panels before another AI submits. This is essential when Both is used.
+		yield(get_tree(), "idle_frame")
+	decision_drain_running = false
+
+
+func _panel_is_actionable(buttons) -> bool:
+	if buttons == null or not is_instance_valid(buttons):
+		return false
+	return bool(_read(buttons, "active", false))
+
+
+func _decide_for_player(player_id: String, fighter, buttons = null) -> void:
 	if not ai_enabled:
 		return
 	if game == null or not is_instance_valid(game) or fighter == null or not is_instance_valid(fighter):
 		return
-	var buttons = action_enumerator.find_for_player(get_tree(), player_id)
+	if buttons == null:
+		buttons = action_enumerator.find_for_player(get_tree(), player_id)
+	if not _panel_is_actionable(buttons):
+		return
 	var actions = action_enumerator.enumerate(buttons, fighter)
 	if actions.empty():
 		_publish({"state": "no_actions", "reason": "no enabled action buttons found", "player": player_id})
@@ -198,12 +247,13 @@ func _decide_for_player(player_id: String, fighter) -> void:
 	]
 	if str(last_decision_signature.get(player_id, "")) == signature:
 		return
-	last_decision_signature[player_id] = signature
 	var prediction = _opponent_prediction(player_id, state)
 	var selected = policy.choose(state, actions, prediction)
 	if selected.empty():
 		return
 	var result = action_applier.apply(selected, fighter, buttons)
+	if bool(result.get("applied", false)):
+		last_decision_signature[player_id] = signature
 	var self_state = state.get("self", {})
 	var opponent_state = state.get("opponent", {})
 	var self_position = self_state.get("position", {})
