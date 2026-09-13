@@ -14,9 +14,10 @@ What exists in `main`:
 - fail-closed network safety gate;
 - deterministic random and heuristic policies in the Python reference core;
 - random and heuristic GDScript policies selectable by configuration;
+- four deterministic difficulty profiles: `human-ish`, `strong`, `monster`, and `no-mercy`;
 - smoothed opponent-action statistics;
 - local single-AI or AI-vs-AI control via `controlled_player: p1`, `p2` or `both`;
-- JSONL decision telemetry;
+- JSONL decision + match-end telemetry with an offline multi-match analyzer;
 - an in-game debug overlay;
 - offline unit tests and a small benchmark harness;
 - packaging script for the YOMI mod zip.
@@ -25,11 +26,24 @@ What is **not** claimed yet:
 
 - the mod has not been smoke-tested inside a local YOMI Hustle 1.10.0 installation from this environment;
 - action metadata is best-effort because characters expose different state fields;
-- deterministic sandbox simulation is not wired into this project yet;
-- search, combo optimization, DI simulation and AI-vs-AI automation are not release-ready;
+- native ghost simulation has an experimental adapter but still needs in-game timing validation;
+- budgeted search, combo optimization and DI optimization exist in the Python core but are not wired to live decisions yet;
 - networked/private experimental control is deliberately disabled.
 
 See [`docs/status.md`](docs/status.md) for the acceptance matrix.
+
+## Difficulty profiles
+
+Set `ai.difficulty` in `config/default.json` or your user config to one of:
+
+| Profile | Intended behavior | Search budget | Mistake rate | Adaptation |
+| --- | --- | ---: | ---: | ---: |
+| `human-ish` | readable, fallible, varied | depth 1 / 120 nodes | 16% | light |
+| `strong` | default competitive heuristic | depth 2 / 1,200 nodes | 3.5% | solid |
+| `monster` | low-error, high-pressure | depth 3 / 7,000 nodes | 0.8% | full |
+| `no-mercy` | deterministic best-choice bias | depth 4 / 24,000 nodes | 0% | amplified |
+
+The live GDScript heuristic already uses the profile's deterministic mistake rate, opponent-model strength and weight scaling. The deeper search budgets are currently consumed only by the Python search engine until the ghost simulator passes the in-game smoke test.
 
 ## Development
 

@@ -6,6 +6,11 @@ var weights := {
 	"kill": 8.0,
 	"meter": 0.15,
 }
+var difficulty := "strong"
+var mistake_rate := 0.035
+var adaptation_strength := 0.75
+var top_k := 3
+var rng := RandomNumberGenerator.new()
 
 
 func configure(config: Dictionary) -> void:
@@ -13,6 +18,18 @@ func configure(config: Dictionary) -> void:
 	if configured is Dictionary:
 		for key in configured.keys():
 			weights[key] = configured[key]
+	var profiles = load(get_script().resource_path.get_base_dir() + "/DifficultyProfiles.gd").new()
+	var profile = profiles.resolve(str(config.get("difficulty", "strong")))
+	difficulty = str(profile.get("name", "strong"))
+	mistake_rate = float(profile.get("mistake_rate", 0.035))
+	adaptation_strength = float(profile.get("adaptation_strength", 0.75))
+	top_k = int(profile.get("top_k", 3))
+	var scales = profile.get("weight_scale", {})
+	if scales is Dictionary:
+		for key in scales.keys():
+			if weights.has(key):
+				weights[key] = float(weights[key]) * float(scales[key])
+	rng.seed = int(config.get("seed", 1337))
 
 
 func choose(state: Dictionary, actions: Array, prediction: Dictionary = {}) -> Dictionary:
@@ -23,13 +40,22 @@ func choose(state: Dictionary, actions: Array, prediction: Dictionary = {}) -> D
 		var score = _score(state, action, prediction)
 		candidates.append({"name": action.get("name", ""), "score": score})
 	candidates.sort_custom(self, "_candidate_before")
-	var selected_name = str(candidates[0]["name"])
+	var selected_index = _select_candidate_index(candidates)
+	var selected_name = str(candidates[selected_index]["name"])
 	for action in actions:
 		if str(action.get("name", "")) == selected_name:
 			var result = action.duplicate(true)
+			result["difficulty"] = difficulty
 			result["candidates"] = candidates.slice(0, min(5, candidates.size()) - 1)
 			return result
 	return actions[0]
+
+
+func _select_candidate_index(candidates: Array) -> int:
+	if candidates.size() <= 1 or mistake_rate <= 0.0 or rng.randf() >= mistake_rate:
+		return 0
+	var upper = min(max(2, top_k), candidates.size()) - 1
+	return rng.randi_range(1, upper)
 
 
 func _score(state: Dictionary, action: Dictionary, prediction: Dictionary = {}) -> float:
@@ -55,7 +81,7 @@ func _score(state: Dictionary, action: Dictionary, prediction: Dictionary = {}) 
 		score += 1.0
 	if category == "movement" and distance > 200:
 		score += 0.4
-	score += _prediction_adjustment(category, prediction)
+	score += _prediction_adjustment(category, prediction) * adaptation_strength
 	return score
 
 
