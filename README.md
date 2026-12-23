@@ -1,82 +1,67 @@
 # YOMI Neural
 
-YOMI Neural is an experimental AI controller for **Your Only Move Is HUSTLE**. The first development build focuses on a small, inspectable loop: read the live combat state, enumerate currently enabled actions, score them, and submit the selected action through the fighter's normal action-selection hook.
+A CPU opponent for **Your Only Move Is HUSTLE**. Before every move it copies the match, plays its options out against your likely answers, and picks what holds up.
 
-This repository is not a cheat for public matches. The 0.0.x code path refuses to control a fighter whenever Godot has an active network peer. Private experimental multiplayer is a later target, but it will not be enabled until consent and lobby type can be established from runtime state instead of a settings checkbox.
+It chooses directions, charge, block height and timing, free cancels and DI, works out its combos, and adapts to your habits during the match. It never looks at what you have just picked.
 
-## Current status
+## Install
 
-What exists in `main`:
+1. Put `YomiNeural.zip` in the `mods` folder next to the game's executable. The zip comes from CI, or from `python tools/package_mod.py`.
+2. Enable mods in the game's options and restart.
+3. Start a local match. Choose a level, a style and the side the AI plays, then press Enter.
 
-- normalized game-state extraction for HP, position, velocity, meter, Burst, state, combo counters and world objects;
-- dynamic action discovery from `P1ActionButtons` / `P2ActionButtons`;
-- action application through `BaseChar.on_action_selected()` with the native `action_selected` signal as fallback;
-- fail-closed network safety gate;
-- deterministic random and heuristic policies in the Python reference core;
-- random and heuristic GDScript policies selectable by configuration;
-- four deterministic difficulty profiles: `human-ish`, `strong`, `monster`, and `no-mercy`;
-- smoothed opponent-action statistics;
-- local single-AI or AI-vs-AI control via `controlled_player: p1`, `p2` or `both`;
-- JSONL decision + match-end telemetry with an offline multi-match analyzer;
-- an in-game debug overlay;
-- offline unit tests and a small benchmark harness;
-- packaging script for the YOMI mod zip.
+F8 pauses the AI and brings the panel back. Setting the side to `Both` makes it play itself.
 
-What is **not** claimed yet:
+**Local matches only.** The AI refuses to run next to a Godot network session, but does not recognise Steam lobbies yet: take the mod out before playing online.
 
-- the mod has not been smoke-tested inside a local YOMI Hustle 1.10.0 installation from this environment;
-- action metadata is best-effort because characters expose different state fields;
-- native ghost simulation has an experimental adapter but still needs in-game timing validation;
-- budgeted search, combo optimization and DI optimization exist in the Python core but are not wired to live decisions yet;
-- networked/private experimental control is deliberately disabled.
+## Levels
 
-See [`docs/status.md`](docs/status.md) for the acceptance matrix.
+| Level | Lines played out per turn | Settles for a near miss | Fumbles a combo hit |
+| --- | ---: | ---: | ---: |
+| `human-ish` | 25 | 25% | 25% |
+| `strong` | 100 | 3.5% | |
+| `monster` | 180 | 0.8% | |
+| `no-mercy` | 300 | | |
 
+Thinking happens while you choose. How long it takes depends on the machine.
 
-## Difficulty profiles
+## Results
 
-Set `ai.difficulty` in `config/default.json` or your user config to one of:
+Full matches with the game's own engine:
 
-| Profile | Intended behavior | Search budget | Mistake rate | Adaptation |
-| --- | --- | ---: | ---: | ---: |
-| `human-ish` | readable, fallible, varied | depth 1 / 120 nodes | 16% | light |
-| `strong` | default competitive heuristic | depth 2 / 1,200 nodes | 3.5% | solid |
-| `monster` | low-error, high-pressure | depth 3 / 7,000 nodes | 0.8% | full |
-| `no-mercy` | deterministic best-choice bias | depth 4 / 24,000 nodes | 0% | amplified |
+| | Won | Health left, out of 1500 |
+| --- | ---: | ---: |
+| `strong` vs the previous version's `no-mercy` | 10 of 10 | 1393 |
+| `strong` vs random play | 5 of 5 | 1391 |
+| `strong` vs someone who only grabs | 3 of 3 | 1450 |
+| `strong` vs someone who only blocks | 3 of 3 | 1500 |
+| `strong` vs someone who only keeps away and shoots | 3 of 3 | 1307 |
+| `no-mercy` vs `human-ish` | 4 of 4 | 812 |
 
-The live GDScript heuristic already uses the profile's deterministic mistake rate, opponent-model strength and weight scaling. The deeper search budgets are currently consumed only by the Python search engine until the ghost simulator passes the in-game smoke test.
+No human has played it yet.
+
+See [docs/benchmarks.md](docs/benchmarks.md) to run them, and [docs/status.md](docs/status.md) for what has and has not been checked.
 
 ## Development
 
-Python 3.10+ is enough for the offline AI tests:
-
 ```bash
-PYTHONPATH=src/ai python -m unittest discover -s tests -v
-PYTHONPATH=src/ai python tools/benchmark.py
-PYTHONPATH=src/ai python tools/benchmark_profiles.py
-python tools/validate_repo.py
+PYTHONPATH=src/ai python -m unittest discover -s tests
+python tools/check_gdscript.py
+python tools/test_gdscript.py --godot <Godot 3.5.3>
 python tools/package_mod.py
 ```
 
-The mod scripts target the Godot 3.5.x line used by the current YOMI modding toolchain. Installation and the required local smoke test are in [`docs/installation.md`](docs/installation.md).
-
-## Layout
-
 ```text
-src/mod/YomiNeural/   Godot mod loaded by YOMI Hustle
-src/ai/yomi_neural/   offline/reference AI core for tests and benchmarks
-config/                repository defaults and AI weights
-tests/                 unit and safety regression tests
-tools/                 packaging, validation and benchmark scripts
-docs/                  architecture, research and operating notes
+src/mod/YomiNeural/   the mod
+src/ai/yomi_neural/   reference policies and telemetry analysis, not used in game
+config/               default settings
+tests/                Python and GDScript tests
+tools/                packaging, checks, arena
+docs/                 how it works
 ```
 
-## Safety boundary
-
-`SafetyGate.gd` is evaluated before the controller attaches and again before every automated action. In the current build, `SceneTree.network_peer != null` is an unconditional deny. The corresponding Python safety model and repository validator are covered by tests so a normal configuration change cannot silently enable online control.
-
-See [`docs/multiplayer-safety.md`](docs/multiplayer-safety.md).
+Start with [docs/architecture.md](docs/architecture.md) and [docs/ai-engine.md](docs/ai-engine.md).
 
 ## License
 
-YOMI Neural's original code is MIT licensed. YOMI Hustle, its assets, and third-party mods are not included. Research references are listed in [`docs/research.md`](docs/research.md); no game assets or third-party source files are vendored here.
+MIT for the code in this repository. The game, its assets and third-party mods are not included; references are in [docs/research.md](docs/research.md).

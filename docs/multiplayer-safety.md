@@ -14,6 +14,10 @@ The constant `NETWORK_CONTROL_COMPILED_IN` is `false`. There is no settings opti
 
 The Python reference gate mirrors this behavior and has regression tests for public and nominally private network contexts. `tools/validate_repo.py` also fails CI if the repository default configuration enables network control.
 
+## Known gap
+
+The current game plays online over Steam without a Godot network peer, so the gate does not see those matches. Until it does, take the mod out before playing online.
+
 ## Future private experimental matches
 
 Private network control should only be considered after the current game exposes enough evidence to establish all of the following at runtime:

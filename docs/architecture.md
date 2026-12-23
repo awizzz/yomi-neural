@@ -1,31 +1,22 @@
 # Architecture
 
-YOMI Neural has two layers that share concepts but not runtime dependencies.
+## The mod
 
-## Godot mod
+`src/mod/YomiNeural/` is what the game loads.
 
-`src/mod/YomiNeural/` is the only layer that touches the live game.
+1. `hooks/YomiNeuralGameHooks.gd` extends the game's own `GameHooks.gd` and passes on four events: match started, player actionable, player acted, match ended. Ghost matches are ignored.
+2. `ModMain.gd` loads the config, shows the setup panel at the start of a match and hands the events to the controller. Replays are left alone; after an undo the AI carries on.
+3. `controllers/AiController.gd` waits until the turn is open for both sides, checks `SafetyGate.gd`, asks the strategist for a move and locks it in.
+4. `brain/` chooses the move. See [ai-engine.md](ai-engine.md).
+5. `core/ActionApplier.gd` submits it through `ActionButtons.on_action_submitted()`, the game's own path for an explicit action. No button is pressed, so the prediction ghost does not give the AI away.
+6. `Telemetry.gd` writes one JSON line per decision; `DebugOverlay.gd` shows the last one, once the human has played.
 
-`ModMain.gd` loads configuration and creates `AiController.gd`. The controller waits for `Global.current_game`, calls `SafetyGate.gd`, then subscribes to the game's `player_actionable` signal. On an actionable turn:
+Thinking is a coroutine: 10 ms per frame while a human is choosing, 28 ms when nobody is.
 
-1. `StateExtractor.gd` copies live game fields into a small dictionary.
-2. `ActionEnumerator.gd` refreshes the appropriate action-button container and returns enabled actions.
-3. `HeuristicPolicy.gd` scores the candidates without reading an opponent's uncommitted choice.
-4. `ActionApplier.gd` submits the selected action through the fighter's native selection hook.
-5. `Telemetry.gd` writes a JSONL event and `DebugOverlay.gd` exposes the decision.
+## Characters
 
-The AI policy never receives arbitrary game objects. This boundary is intentional: search code should depend on `GameState`/`Action`-shaped data, not hundreds of mutable scene-tree properties.
+There is no character table. Legal moves come from the fighter's own cancel lists, settings from each move's own panel, and what a move does from playing it. A modded character that can be copied by the game's prediction can be played by the AI.
 
-## Offline/reference core
+## Python
 
-`src/ai/yomi_neural/` mirrors the normalized model in typed Python. It is used for unit tests, benchmarks, experiment code and future offline analysis. It does not automate the game by itself.
-
-`search.py` defines a `Simulator` protocol instead of embedding guessed YOMI internals. A future simulation adapter can implement that protocol once deterministic state cloning is validated against the current game build.
-
-## Why no external daemon in v0.0.1
-
-A daemon adds serialization, process supervision and latency before the basic integration loop is proven. The first mod uses a small GDScript heuristic policy so installation stays simple and failures are easy to isolate. The Python layer remains useful for algorithm development without being in the critical path.
-
-## Character compatibility
-
-The live adapter discovers legal actions from the action UI rather than a Cowboy/Ninja table. Optional fields are read defensively. Character-specific strategy belongs in adapters or profiles added after the generic state is stable.
+`src/ai/yomi_neural/` is not used by the game: earlier reference policies, their tests, and telemetry analysis.

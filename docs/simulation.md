@@ -1,32 +1,31 @@
-# Native simulation research
+# Simulation
 
-YOMI already contains a prediction system built around a second `Game.tscn` instance. The live game exposes `copy_to(other_game)`, while the ghost game can advance through `simulate_one_tick()` / `simulate_until_ready()` without intentionally ticking the source match.
+`core/GhostSimulator.gd` plays candidate actions with the game's own engine, in three hidden copies of the match:
 
-`NativeSimulationAdapter.gd` wraps those primitives but remains experimental. Before a simulation it now performs a fail-closed runtime contract check:
+- `base`: the position at the start of the turn, copied once;
+- `work`: where a pair of actions is played, then rewound to `base`;
+- `kept`: a position in the middle of a combo, to come back to.
 
-- the scene tree must have no active network peer;
-- the source game must be started and expose `copy_to`, `get_player`, `simulate_one_tick`, and `is_waiting_on_player`;
-- `match_data` must be a dictionary with `selected_characters` and `seed`;
-- both fighters must expose HP and queued-action fields;
-- `res://Game.tscn` must be loadable.
+Nothing is reimplemented: damage, knockback, DI, meter and projectiles are the game's.
 
-For each candidate pair the adapter snapshots the live tick, fighter HP/positions and active-object count, initializes a ghost, calls `source_game.copy_to(ghost)`, and verifies that the ghost snapshot exactly matches the source snapshot **before** any candidate action is simulated. After the ghost run it verifies the live snapshot is unchanged. A mismatch returns a structured error instead of silently trusting a bad clone.
+## Rewinding
 
-## Remaining timing question
+`Game.copy_to()` walks 100+ states per character, about 40 ms a time on a 2.1 GHz server core. Rewinding uses the same function, but `StatesView.gd` only lets it see the states the last line went through: 2 to 9 ms. Each projectile on screen adds a few more, because the game creates it again.
 
-The stock prediction UI uses `game.call_deferred("copy_to", ghost_game)`. YOMI Neural currently calls `copy_to` synchronously because search needs a result inside one decision operation. The new snapshot check makes this assumption observable: if synchronous copying is too early in a real 1.10.x runtime, the adapter will return `copy verification failed` and search must stay disabled.
+`copy_to()` alone is not exact. What had to be added:
 
-This must be tested in-game before `NativeSimulationAdapter` becomes a backend for `SearchPolicy`, `ComboOptimizer`, or `DiOptimizer`.
+- re-entering the current state charges its costs again (meter, air options), so fighter variables are copied once more afterwards;
+- some characters keep variables that are missing from `state_variables`; they leaked from one line into the next;
+- some states read the state before them while being entered, so the history is seeded first.
 
-## Smoke-test evidence to capture
+While a line is played, `ReplayManager.resimulating` is on. It is the switch the game uses for its own silent replays: no particles, no sounds.
 
-For a vanilla local match, record:
+The ghosts live in an off-screen viewport and are freed when the match ends.
 
-1. `capability()` output and all contract checks;
-2. a no-op / low-impact action pair whose pre-simulation ghost signature equals the live signature;
-3. the returned tick count and post-simulation normalized state;
-4. the live signature before and after simulation, which must be identical;
-5. at least one projectile state to exercise object cloning;
-6. a failure sample if any character or mod violates the contract.
+## Checking it
 
-Only after these checks pass should search be wired into live action selection.
+```bash
+python tools/arena.py --game <game source> --godot <godot 3.5.3> --check-prediction
+```
+
+Random moves with random settings are predicted in the ghost, then played for real, and every fighter variable that matters is compared. It also sets positions aside halfway and checks that they come back unchanged.

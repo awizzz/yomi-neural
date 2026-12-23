@@ -83,15 +83,18 @@ Relevant source files:
 - `game.gd`: `copy_to(game)`, `simulate_one_tick()`, `simulate_until_ready()`, `is_waiting_on_player()`;
 - `obj/BaseObj.gd` and character subclasses: object/character-specific `copy_to()` extensions.
 
-This is now represented by `core/NativeSimulationAdapter.gd`, but it remains experimental until the synchronous copy path is verified in a running 1.10.x build. The stock UI prediction uses a deferred copy, so the timing assumption is intentionally documented rather than hidden.
+`core/GhostSimulator.gd` builds on these primitives. See [simulation.md](simulation.md) for what `copy_to()` leaves out.
 
-## Unresolved items
+## Settled by running the 1.11.5 source
 
-Before calling the mod usable in-game, verify against a local 1.10.0 install:
+- `player_actionable` fires for one fighter per physics frame, before the action panels open. A turn is only complete once `p1_turn` and `p2_turn` are both set and the panel is active.
+- A fighter caught in the middle of a move still gets a turn, with `busy_interrupt` set: it can only continue, burst or cancel.
+- `ActionButtons.on_action_submitted(action, data, extra)` accepts an explicit action, without pressing buttons.
+- DI is `extra.DI`, two integers from -100 to 100. A free cancel is `extra.feint`.
+- A block takes `{"Block Height": {"x": 0, "y": 0 or 1}, "Melee Parry Timing": {"count": 1..20}}`.
+- The synchronous `copy_to()` works as long as it is called between two ticks.
 
-- `player_actionable` signal shape and timing;
-- whether `state_interruptable` is sufficient to determine the controlled player is actionable;
-- button `data_node.get_data()` behavior across vanilla and representative modded characters;
-- DI encoding for all affected action paths;
-- how to clone/advance a match deterministically without mutating the real game;
-- a trustworthy runtime signal for explicitly consented private experimental lobbies.
+## Unresolved
+
+- behaviour of the Steam build, with rendering;
+- a trustworthy runtime signal for consented private lobbies.

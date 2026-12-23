@@ -1,5 +1,3 @@
-# Runtime stale-game hardening
+# Freed matches
 
-YOMI can leave `Global.current_game` holding a freed Godot instance during scene transitions. Runtime code must never use a non-null check alone before dereferencing it.
-
-YOMI Neural therefore treats `Global.current_game` as valid only when `is_instance_valid(Global.current_game)` succeeds. The controller and simulation probe must fail closed while no valid game instance exists.
+During scene changes the game can leave a reference to a freed match behind, so a null check is not enough: `is_instance_valid()` comes first. The controller drops its match as soon as it is gone, and the simulator stops a search when the live match moved on, ended or was rewound.

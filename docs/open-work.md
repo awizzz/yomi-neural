@@ -1,55 +1,25 @@
 # Open work
 
-These are ready to become GitHub issues once the repository exists.
+## Play it in the Steam build
 
-## Validate YOMI 1.10.x local runtime integration
+The Steam build has only seen three local matches; the rest ran on the public source of the game (1.11.5). See [smoke-test.md](smoke-test.md). To watch: frame rate while the AI thinks, and the picture of the prediction ghost next to it.
 
-**Problem**
+## Try modded characters
 
-The adapter contracts match the current public source, but this build environment cannot launch YOMI Hustle or Godot 3.5.x.
+Nothing in the engine is tied to the five vanilla characters, but only those were tested. The likely trouble is a character that keeps variables the game's own copy misses.
 
-**Work**
+## Longer combos
 
-- install the development zip in a current YOMI 1.10.x setup;
-- verify `player_actionable`, `P1ActionButtons` / `P2ActionButtons`, `data_node`, and `on_action_selected` at runtime;
-- test p1, p2 and `both` controller modes with vanilla characters;
-- collect one telemetry sample and one failure sample;
-- add a regression fixture for any integration mismatch found.
+After a quick hit up close, the AI averages about 280 damage. From two of those positions, a search about twenty times larger found combos of 750.
 
-**Done when**
+## Spend a small budget better
 
-A documented local match can be completed by the heuristic controller without manual action selection and without duplicate decisions.
+At 25 lines a turn most of them go into scouting. Remembering which answers mattered in similar positions would leave more for the comparison.
 
-## Investigate deterministic action simulation
+## Block Steam lobbies too
 
-**Problem**
+`SafetyGate.gd` looks at Godot's network peer. The current game plays online over Steam without one, so the gate does not see those matches.
 
-Search policy quality depends on simulating candidate action pairs without mutating the live match.
+## Consent for private matches
 
-**Work**
-
-- identify the same state-copy/prediction primitives used by the game UI;
-- clone a deterministic one-turn state;
-- compare simulated HP/position/state against the game's resolved result;
-- measure clone + step cost on vanilla and representative modded characters.
-
-**Done when**
-
-A one-ply simulator passes deterministic fixtures and exposes the Python `Simulator` contract or an equivalent GDScript interface.
-
-## Design verifiable consent for private experimental multiplayer
-
-**Problem**
-
-The current safety gate denies all network peers. A local preference is insufficient proof that a remote participant consented to AI control.
-
-**Work**
-
-- identify runtime lobby/matchmaking metadata available in YOMI 1.10.x;
-- design a per-session opt-in handshake visible to every participant;
-- fail closed if lobby type or consent cannot be proven;
-- add bypass/regression tests before enabling any network action path.
-
-**Done when**
-
-Private experimental control cannot activate in public matchmaking or with any participant missing explicit session-bound consent.
+Letting the AI play a private online match needs proof that the lobby is private and that everyone agreed, for that session. A settings checkbox is not proof. Until then, network control stays compiled out.

@@ -1,6 +1,39 @@
 # Changelog
 
-## Unreleased
+## 0.0.14
+
+The AI plays its options out before choosing.
+
+### Added
+
+- search engine: moves, directions, settings, blocks, free cancels and DI are tried in a hidden copy of the match;
+- combo search, with the line remembered from one turn to the next;
+- moves that track the opponent (teleports, orbital laser) are recognised and expected;
+- levels now differ by how far they look, and the playstyle changes how positions are judged;
+- the AI's pick stays hidden until you have played, and yours is never read before it has chosen;
+- the AI carries on after an undo and leaves replays alone;
+- `tools/arena.py`: full matches between AIs with the game's own engine, prediction checks;
+- `tools/test_gdscript.py`: the mod's scripts are compiled and tested with Godot 3.5.3 in CI.
+
+### Changed
+
+- setup panel and overlay use the game's font, the panel is centred and no longer covers half the screen, the overlay sits under the health bars;
+- actions are submitted through `ActionButtons.on_action_submitted()`;
+- the heuristic policy is only a fallback for matches that cannot be copied;
+- opponent habits are reset every match and count turns spent doing nothing;
+- saved configs move to the `search` policy.
+
+### Removed
+
+- `NativeSimulationAdapter.gd` and `SimulationProbe.gd`, replaced by `GhostSimulator.gd`.
+
+### Known limitations
+
+- only three local matches played in the Steam build so far;
+- modded characters are untested;
+- Steam lobbies are not detected by the safety gate: keep the mod off online.
+
+## 0.0.11 and before
 
 ### Added
 
@@ -10,10 +43,3 @@
 - random/heuristic policies, local AI-vs-AI control, opponent statistics and JSONL telemetry;
 - Python reference AI core, expectimax interface, tests and benchmark;
 - debug overlay, packaging script and CI configuration.
-
-### Known limitations
-
-- no in-game YOMI 1.10.0 smoke test has been performed from the build environment;
-- deterministic game-state simulation is not integrated;
-- private experimental multiplayer remains disabled;
-- AI-vs-AI, combo optimization and DI search are pending.

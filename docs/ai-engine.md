@@ -1,39 +1,55 @@
 # AI engine
 
-## Policies
+## The problem
 
-`RandomPolicy` exists as an integration baseline. `HeuristicPolicy` scores only legal actions and currently uses damage, estimated reach, startup, recovery, meter cost, a kill bonus and a few category-specific adjustments.
+Both players pick at the same time. No move is simply "best": each one is worth something different against each answer. So the engine fills a table, *my options × their answers*, by playing pairs out in a ghost match, then picks what holds up.
 
-The score is deliberately small and inspectable. It is not presented as frame-perfect play. Missing move metadata falls back to conservative defaults rather than fabricated values.
+Code: `src/mod/YomiNeural/brain/`.
 
-## Opponent model
+| File | Role |
+| --- | --- |
+| `Strategist.gd` | runs the search and makes the pick |
+| `OptionBuilder.gd` | lists options with concrete settings: direction, charge, block height and timing, DI |
+| `MoveAtlas.gd` | what each move does, measured by playing it once in the ghost match |
+| `Reflexes.gd` | finishes an exchange for both sides once the tested pair is over |
+| `ComboFinder.gd` | works a combo out, hit by hit |
+| `ComboBook.gd` | which hits lead to more hits, learned from every line played out |
+| `Judge.gd` | puts a number on the resulting position |
+| `Mixer.gd` | turns the table into one pick |
 
-`OpponentModel` uses Laplace-smoothed counts for broad behavior buckets: block, attack, movement, grab, jump, burst and other. Both the Python and GDScript implementations condition on coarse distance bands after enough observations exist.
+## A turn
 
-The live controller subscribes to each fighter's `action_selected` signal. It maintains one model from each player's point of view, so `controlled_player=both` does not mix the two histories. The resulting probabilities are added to telemetry/debug output and provide a small heuristic adjustment: repeated blocking increases grab preference, repeated attacks increase defensive preference, and movement changes attack pressure slightly.
+1. **Scout.** Every option of ours against the answer to expect first, then every answer of theirs against the best of those options.
+2. **Compare.** The most likely and most dangerous answers become the columns. The promising options meet all of them, the weakest dropping out along the way.
+3. **Refine.** Look for a counter to the favourite among the answers left out, compare the follow-ups of the leading options one by one, try the favourite with and without a free cancel. Again if the favourite changed.
+4. **Pick.** The answers are weighted 60% by what this opponent tends to do, 40% by what they should do against us (regret matching). Options within a few hit points of the best are drawn at random.
 
-This is match behavior only. It does not store names, Steam IDs or profile data.
+## Combos
 
-## Search
+When the rival cannot act, there is nothing to guess: what counts is how far the combo goes. `ComboFinder.gd` plays the next hit, sets the most promising positions aside, plays the next hit from each of them, and so on. The best lines are then checked against other DI and a burst.
 
-`ExpectimaxSearch` is implemented against a simulator protocol. `SearchPolicy` adds iterative deepening, heuristic beam ordering, node/time budgets, a small transposition cache and search metrics. It keeps the best fully completed shallower iteration if the next depth runs out of budget.
+The line is remembered: next turn, its next hit goes on the list with the rest attached.
 
-The search layer remains detached from the live game. `NativeSimulationAdapter.gd` now exposes the intended YOMI ghost-clone path, but it is not connected to `SearchPolicy` until the clone timing is validated in-game.
+What each hit leads to goes into `ComboBook.gd`, so the reflexes learn that a jab can be worth more than a heavy hit. Combos practised beforehand and shipped with the mod were tried and dropped: they made the reflexes overconfident.
 
-Next research order:
+## The score
 
-1. deterministic one-step state cloning;
-2. compare predicted state against the game's own preview result;
-3. bounded one-ply expectimax;
-4. beam search only if branching cost requires it;
-5. deeper search after profiling.
+`Judge.gd` counts in hit points: health, meter, bursts, free cancels, frames until free, being cornered, being in hitstun. The playstyle changes how much damage taken weighs against damage dealt, and how much the AI wants to be close.
 
-MCTS is not a default. It only becomes useful if the simulator and branching characteristics justify it.
+## Reading the opponent
 
-## Combo and DI optimization
+`OpponentModel.gd` keeps smoothed counts of broad behaviours (attack, block, grab, movement, jump, burst, nothing) by distance and by what came before. It is reset every match and stores no names or Steam IDs.
 
-`ComboOptimizer` performs a bounded beam search over a combo-specific simulator. It scores confirmed damage first, then meter gain, continuation potential, kill confirmation and corner pressure. A shorter route wins ties. This is intentionally separate from neutral search because the opponent normally has no independent action choice during confirmed hitstun.
+What a human locks in while the AI is still thinking is set aside until the next turn. The AI never sees it.
 
-`DiOptimizer` evaluates a finite set of DI vectors through a dedicated simulator. Its priority order is survival, retained HP, stage safety and escape distance. It does not guess YOMI knockback math itself; the live backend is expected to come from the native ghost simulation path.
+## Levels
 
-Both modules are offline-tested now. Neither is wired to the live GDScript controller until native simulation passes the YOMI runtime checks in `docs/simulation.md`.
+A level sets how many lines are played out, how much the AI will give away to stay unpredictable, how strongly it follows habits, how often it settles for a near miss and how often it fumbles a combo. See `ai/DifficultyProfiles.gd`.
+
+## Fallback
+
+`HeuristicPolicy.gd` scores buttons from their static data. It takes over when a match cannot be copied, which normally means a broken modded character. `RandomPolicy.gd` is a baseline.
+
+## Python core
+
+`src/ai/yomi_neural/` holds the earlier reference versions (heuristic, expectimax, combo and DI optimizers) and the telemetry analysis. The game does not use it.
