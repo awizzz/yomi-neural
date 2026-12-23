@@ -6,46 +6,56 @@ from typing import Any
 
 
 def summarize_smoke_events(events: Iterable[dict[str, Any]]) -> dict[str, Any]:
-    latest_probe: dict[str, Any] | None = None
     decisions = 0
-    applied_decisions = 0
+    applied = 0
+    simulated: list[int] = []
+    thinking: list[int] = []
     apply_paths: Counter[str] = Counter()
+    apply_errors: Counter[str] = Counter()
+    simulation_errors: Counter[str] = Counter()
     matches = 0
 
     for event in events:
         event_type = str(event.get("type", "decision"))
-        if event_type == "simulation_capability":
-            latest_probe = event
-            continue
-        if event_type == "match_end":
+        if event_type == "simulation_unavailable":
+            simulation_errors[str(event.get("reason", "unknown"))] += 1
+        elif event_type == "match_end":
             matches += 1
-            continue
-        if event_type != "decision":
-            continue
-        decisions += 1
-        if bool(event.get("applied", False)):
-            applied_decisions += 1
-            path = str(event.get("apply_path", "unknown"))
-            apply_paths[path] += 1
+        elif event_type == "decision":
+            decisions += 1
+            if int(event.get("simulations", 0)) > 0:
+                simulated.append(int(event["simulations"]))
+                thinking.append(int(event.get("thinking_msec", 0)))
+            if bool(event.get("applied", False)):
+                applied += 1
+                apply_paths[str(event.get("apply_path", "unknown"))] += 1
+            else:
+                apply_errors[str(event.get("error", "unknown"))] += 1
 
-    probe_supported = bool(latest_probe and latest_probe.get("supported", False))
-    action_loop_ok = applied_decisions > 0
+    simulation_ok = bool(simulated) and not simulation_errors
+    action_loop_ok = applied > 0 and not apply_errors
     match_complete = matches > 0
     return {
-        "runtime_probe": {
-            "seen": latest_probe is not None,
-            "supported": probe_supported,
-            "reason": "" if latest_probe is None else str(latest_probe.get("reason", "")),
-            "checks": [] if latest_probe is None else latest_probe.get("checks", []),
-        },
         "decisions": decisions,
-        "applied_decisions": applied_decisions,
+        "applied_decisions": applied,
         "apply_paths": dict(apply_paths),
+        "apply_errors": dict(apply_errors),
+        "simulation": {
+            "decisions": len(simulated),
+            "average_simulations": _average(simulated),
+            "average_thinking_msec": _average(thinking),
+            "slowest_thinking_msec": max(thinking, default=0),
+            "errors": dict(simulation_errors),
+        },
         "completed_matches": matches,
         "acceptance": {
-            "runtime_contract": probe_supported,
+            "simulation": simulation_ok,
             "action_loop": action_loop_ok,
             "match_complete": match_complete,
-            "local_core_smoke_pass": probe_supported and action_loop_ok and match_complete,
+            "local_core_smoke_pass": simulation_ok and action_loop_ok and match_complete,
         },
     }
+
+
+def _average(values: list[int]) -> float:
+    return round(sum(values) / len(values), 1) if values else 0.0
