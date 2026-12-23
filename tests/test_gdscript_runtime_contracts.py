@@ -85,6 +85,7 @@ class ClientSideTests(unittest.TestCase):
         controller = source("controllers/AiController.gd")
         # At the start of a match, at every turn and right before a move goes in.
         self.assertEqual(controller.count("safety_gate.evaluate(get_tree(), "), 4)
+        self.assertIn("override_this_match = false", source("ModMain.gd"))
         lock_in = controller[controller.index("func _lock_in") :]
         self.assertLess(lock_in.index("safety_gate.evaluate"), lock_in.index("apply"))
         self.assertIn("locked = not controller.may_play(game_node)", source("ModMain.gd"))

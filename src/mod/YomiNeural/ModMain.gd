@@ -28,6 +28,7 @@ var controller = null
 var overlay = null
 var config_panel = null
 var config := {}
+var _last_game_node = null
 
 
 func _init(mod_loader = null) -> void:
@@ -55,13 +56,16 @@ func _ready() -> void:
 	add_child(config_panel)
 	config_panel.connect("start_requested", self, "_on_start_requested")
 	config_panel.connect("pause_requested", self, "_on_pause_requested")
-	print("YOMI Neural 0.0.15 loaded; native GameHooks runtime active; network control disabled")
+	config_panel.connect("override_requested", self, "_on_override_requested")
+	print("YOMI Neural 0.0.16 loaded; native GameHooks runtime active; network control disabled")
 
 
 func yomi_neural_game_started(game_node, match_data: Dictionary) -> void:
 	if controller == null or not is_instance_valid(controller):
 		return
+	_last_game_node = game_node
 	if config_panel != null and is_instance_valid(config_panel):
+		controller.safety_gate.override_this_match = false
 		config_panel.locked = not controller.may_play(game_node)
 		if config_panel.locked:
 			config_panel.hide_panel()
@@ -125,6 +129,18 @@ func _on_start_requested(settings: Dictionary) -> void:
 	_save_config()
 	controller.set_ai_enabled(true)
 	controller.resume_current_turn()
+
+
+func _on_override_requested() -> void:
+	if controller == null or not is_instance_valid(controller):
+		return
+	controller.safety_gate.override_this_match = true
+	# Re-attach to the match that was refused.
+	var g = _last_game_node if is_instance_valid(_last_game_node) else null
+	if g != null:
+		controller.on_game_started(g, {})
+		if config_panel != null and is_instance_valid(config_panel):
+			config_panel.show_for_match(config)
 
 
 func _on_pause_requested() -> void:

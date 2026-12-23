@@ -2,6 +2,7 @@ extends CanvasLayer
 
 signal start_requested(settings)
 signal pause_requested()
+signal override_requested()
 
 const GAME_THEME := "res://theme.tres"
 const PANEL_WIDTH := 230.0
@@ -55,9 +56,17 @@ func set_status(text: String) -> void:
 
 
 func _input(event) -> void:
-	if locked or not (event is InputEventKey) or not event.pressed or event.echo:
+	if not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	if event.scancode == KEY_F8:
+		if locked:
+			locked = false
+			emit_signal("override_requested")
+			status_label.text = "AI enabled for this match"
+			panel.show()
+			_fit_to_viewport()
+			get_tree().set_input_as_handled()
+			return
 		if panel.visible:
 			hide_panel()
 		else:

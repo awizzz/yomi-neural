@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.16
+
+- F8 during an online match unlocks the AI for that match only; resets on the next one.
+
 ## 0.0.15
 
 - client-side: opponents no longer need the mod;
