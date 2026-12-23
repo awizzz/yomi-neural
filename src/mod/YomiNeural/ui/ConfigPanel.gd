@@ -14,6 +14,8 @@ var overlay_check = null
 var status_label = null
 var start_button = null
 var current_config := {}
+# Set during online matches: no panel, no keys.
+var locked := false
 
 
 func _ready() -> void:
@@ -53,7 +55,7 @@ func set_status(text: String) -> void:
 
 
 func _input(event) -> void:
-	if not (event is InputEventKey) or not event.pressed or event.echo:
+	if locked or not (event is InputEventKey) or not event.pressed or event.echo:
 		return
 	if event.scancode == KEY_F8:
 		if panel.visible:

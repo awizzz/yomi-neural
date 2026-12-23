@@ -11,6 +11,7 @@ const STATE_TEXT := {
 	"thinking": "Thinking",
 	"locked_in": "Locked in, your turn",
 	"decision_applied": "Move chosen",
+	"blocked": "Off",
 }
 const ROUTINE_REASONS := [
 	"native GameHooks registered", "match ended", "match left", "offline/local",

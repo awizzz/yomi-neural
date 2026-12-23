@@ -102,13 +102,17 @@ func resume_current_turn() -> void:
 	_request_turn()
 
 
+func may_play(next_game) -> bool:
+	return bool(safety_gate.evaluate(get_tree(), next_game).get("allowed", false))
+
+
 func on_game_started(next_game, match_data: Dictionary = {}) -> void:
 	if next_game == null or not is_instance_valid(next_game):
 		return
 	var next_id = int(next_game.get_instance_id())
 	if attached and match_instance_id == next_id and _game_is_alive():
 		return
-	var gate = safety_gate.evaluate(get_tree())
+	var gate = safety_gate.evaluate(get_tree(), next_game)
 	if not bool(gate.get("allowed", false)):
 		attached = false
 		game = null
@@ -152,7 +156,7 @@ func on_player_actionable(next_game, fighter) -> void:
 	if not ai_enabled:
 		_publish({"state": "paused", "reason": "configure YOMI Neural, then press Start AI"})
 		return
-	var gate = safety_gate.evaluate(get_tree())
+	var gate = safety_gate.evaluate(get_tree(), game)
 	if not bool(gate.get("allowed", false)):
 		attached = false
 		_publish({"state": "blocked", "reason": gate.get("reason", "safety gate")})
@@ -331,7 +335,7 @@ func _decide_without_simulation(player_id: String, habits: Dictionary) -> Dictio
 
 
 func _lock_in(player_id: String, decision: Dictionary, tick: int) -> void:
-	var gate = safety_gate.evaluate(get_tree())
+	var gate = safety_gate.evaluate(get_tree(), game)
 	if not bool(gate.get("allowed", false)):
 		attached = false
 		_publish({"state": "blocked", "reason": gate.get("reason", "safety gate")})

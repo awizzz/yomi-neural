@@ -55,12 +55,19 @@ func _ready() -> void:
 	add_child(config_panel)
 	config_panel.connect("start_requested", self, "_on_start_requested")
 	config_panel.connect("pause_requested", self, "_on_pause_requested")
-	print("YOMI Neural 0.0.14 loaded; native GameHooks runtime active; network control disabled")
+	print("YOMI Neural 0.0.15 loaded; native GameHooks runtime active; network control disabled")
 
 
 func yomi_neural_game_started(game_node, match_data: Dictionary) -> void:
 	if controller == null or not is_instance_valid(controller):
 		return
+	if config_panel != null and is_instance_valid(config_panel):
+		config_panel.locked = not controller.may_play(game_node)
+		if config_panel.locked:
+			config_panel.hide_panel()
+			controller.set_ai_enabled(false)
+			controller.on_game_started(game_node, match_data)
+			return
 	# Replays and undos rebuild the match too. The AI carries on after an undo,
 	# and nobody needs the setup panel on top of a replay.
 	if _is_playback(match_data):

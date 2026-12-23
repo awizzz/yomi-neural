@@ -9,6 +9,22 @@ var failures := 0
 var current := ""
 
 
+class FakeNetwork:
+	extends Node
+	var multiplayer_active = false
+	var relay_spectating = false
+
+
+class FakeLobby:
+	extends Node
+	var SPECTATING = false
+
+
+class FakeGame:
+	extends Reference
+	var singleplayer = true
+
+
 class FakeFighter:
 	extends Reference
 	var filename := "res://Fake.tscn"
@@ -36,7 +52,7 @@ func _init() -> void:
 		"idle_turns_only_count_when_free",
 		"profiles_get_stronger",
 		"old_configs_move_to_the_search",
-		"network_sessions_are_refused",
+		"online_matches_are_refused",
 	]:
 		current = name
 		call("test_" + name)
@@ -208,13 +224,42 @@ func installScriptExtension(_path) -> void:
 	pass
 
 
-func test_network_sessions_are_refused() -> void:
+func test_online_matches_are_refused() -> void:
 	var gate = make("core/SafetyGate.gd")
-	check(gate.evaluate(self)["allowed"], "local play is allowed")
+	var game = FakeGame.new()
+	check(not gate.evaluate(self, game)["allowed"], "unreadable network state counts as online")
+
+	var network = FakeNetwork.new()
+	network.name = "Network"
+	root.add_child(network)
+	var lobby = FakeLobby.new()
+	lobby.name = "SteamLobby"
+	root.add_child(lobby)
+	check(gate.evaluate(self, game)["allowed"], "local play is allowed")
+
+	network.multiplayer_active = true
+	check(not gate.evaluate(self, game)["allowed"], "a Steam match has no peer but must stop the AI")
+	network.multiplayer_active = false
+	game.singleplayer = false
+	check(not gate.evaluate(self, game)["allowed"], "the match itself says it is not local")
+	game.singleplayer = null
+	check(not gate.evaluate(self, game)["allowed"], "a match that says nothing is not local")
+	game.singleplayer = true
+	lobby.SPECTATING = true
+	check(not gate.evaluate(self, game)["allowed"], "spectating")
+	lobby.SPECTATING = false
+	network.relay_spectating = true
+	check(not gate.evaluate(self, game)["allowed"], "spectating through the relay")
+	network.relay_spectating = false
+
 	var peer = NetworkedMultiplayerENet.new()
 	check(peer.create_server(29471, 1) == OK, "test server")
 	network_peer = peer
-	check(not gate.evaluate(self)["allowed"], "a network peer must stop the AI")
+	check(not gate.evaluate(self, game)["allowed"], "a network peer must stop the AI")
 	network_peer = null
 	peer.close_connection()
-	check(not gate.evaluate(null)["allowed"], "no scene tree, no control")
+	check(gate.evaluate(self, game)["allowed"], "back to local play")
+	check(not gate.evaluate(self, null)["allowed"], "no match, no control")
+	check(not gate.evaluate(null, game)["allowed"], "no scene tree, no control")
+	network.free()
+	lobby.free()

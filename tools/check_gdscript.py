@@ -22,7 +22,9 @@ REQUIRED_MARKERS = {
         "call_deferred",
         "game.is_ghost",
     ],
-    "core/SafetyGate.gd": ["NETWORK_CONTROL_COMPILED_IN := false", "tree.network_peer"],
+    "core/SafetyGate.gd": [
+        "NETWORK_CONTROL_COMPILED_IN := false", "tree.network_peer", "multiplayer_active",
+    ],
     "core/ActionApplier.gd": ["on_action_submitted", "locked_in"],
     "core/ActionEnumerator.gd": ["P1ActionButtons", "P2ActionButtons"],
     "core/GhostSimulator.gd": [

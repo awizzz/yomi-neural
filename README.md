@@ -12,7 +12,7 @@ It chooses directions, charge, block height and timing, free cancels and DI, wor
 
 F8 pauses the AI and brings the panel back. Setting the side to `Both` makes it play itself.
 
-**Local matches only.** The AI refuses to run next to a Godot network session, but does not recognise Steam lobbies yet: take the mod out before playing online.
+**Local matches only.** In an online match the panel stays closed and the AI does nothing. The mod is client-side, so it can stay installed and nobody else needs it.
 
 ## Levels
 

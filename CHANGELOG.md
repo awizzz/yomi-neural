@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.15
+
+- client-side: opponents no longer need the mod;
+- the AI, its panel and F8 are off in every online match, Steam included.
+
 ## 0.0.14
 
 The AI plays its options out before choosing.
@@ -31,7 +36,7 @@ The AI plays its options out before choosing.
 
 - only three local matches played in the Steam build so far;
 - modded characters are untested;
-- Steam lobbies are not detected by the safety gate: keep the mod off online.
+- Steam lobbies are not detected by the safety gate: keep the mod off online (fixed in 0.0.15).
 
 ## 0.0.11 and before
 

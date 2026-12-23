@@ -1,21 +1,37 @@
 extends Reference
 
-# Network control is intentionally compiled out of the 0.0.x line. Do not turn this
-# into a user-facing option: the gate must fail closed before any action is applied.
+# The mod is declared client-side, so an opponent is never told it is installed.
+# That is only fair because the AI refuses every match with someone else in it.
+# Do not turn this into an option: anything that cannot be read counts as online.
 const NETWORK_CONTROL_COMPILED_IN := false
 
 
-func evaluate(tree: SceneTree) -> Dictionary:
+func evaluate(tree: SceneTree, game) -> Dictionary:
 	if tree == null:
 		return _deny("scene tree unavailable")
+	if tree.network_peer != null:
+		return _deny("online match")
 
-	var peer = tree.network_peer
-	if peer != null:
-		if not NETWORK_CONTROL_COMPILED_IN:
-			return _deny("network control disabled in this build")
-		return _deny("network session could not be proven experimental and consented")
+	# Steam matches have no Godot peer; the game keeps its own flags for them.
+	var network = tree.root.get_node_or_null("Network")
+	var lobby = tree.root.get_node_or_null("SteamLobby")
+	if network == null or lobby == null:
+		return _deny("network state unavailable")
+	if not _is_false(network.get("multiplayer_active")):
+		return _deny("online match")
+	if not _is_false(network.get("relay_spectating")) or not _is_false(lobby.get("SPECTATING")):
+		return _deny("spectating")
 
-	return {"allowed": true, "reason": "offline/local scene tree"}
+	if game == null or not is_instance_valid(game):
+		return _deny("no match")
+	var singleplayer = game.get("singleplayer")
+	if not (singleplayer is bool and singleplayer):
+		return _deny("online match")
+	return {"allowed": true, "reason": "offline/local"}
+
+
+func _is_false(value) -> bool:
+	return value is bool and not value
 
 
 func _deny(reason: String) -> Dictionary:

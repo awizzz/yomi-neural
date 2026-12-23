@@ -16,10 +16,6 @@ After a quick hit up close, the AI averages about 280 damage. From two of those 
 
 At 25 lines a turn most of them go into scouting. Remembering which answers mattered in similar positions would leave more for the comparison.
 
-## Block Steam lobbies too
-
-`SafetyGate.gd` looks at Godot's network peer. The current game plays online over Steam without one, so the gate does not see those matches.
-
 ## Consent for private matches
 
 Letting the AI play a private online match needs proof that the lobby is private and that everyone agreed, for that session. A settings checkbox is not proof. Until then, network control stays compiled out.

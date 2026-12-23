@@ -76,6 +76,20 @@ class ControllerTests(unittest.TestCase):
         self.assertIn('"type": "native_dummy_disabled"', disable)
 
 
+class ClientSideTests(unittest.TestCase):
+    def test_client_side_goes_with_an_ai_that_refuses_online_matches(self):
+        self.assertTrue(json.loads(source("_metadata"))["client_side"])
+        gate = source("core/SafetyGate.gd")
+        for flag in ("network_peer", "multiplayer_active", "SPECTATING", '"singleplayer"'):
+            self.assertIn(flag, gate)
+        controller = source("controllers/AiController.gd")
+        # At the start of a match, at every turn and right before a move goes in.
+        self.assertEqual(controller.count("safety_gate.evaluate(get_tree(), "), 4)
+        lock_in = controller[controller.index("func _lock_in") :]
+        self.assertLess(lock_in.index("safety_gate.evaluate"), lock_in.index("apply"))
+        self.assertIn("locked = not controller.may_play(game_node)", source("ModMain.gd"))
+
+
 class PanelTests(unittest.TestCase):
     def test_setup_fits_small_viewports_and_has_a_keyboard_fallback(self):
         panel = source("ui/ConfigPanel.gd")

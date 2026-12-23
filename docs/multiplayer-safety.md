@@ -8,15 +8,23 @@ A user-controlled checkbox cannot prove lobby type or consent, so the safety bou
 
 ## 0.0.x behavior
 
-`SafetyGate.gd` checks Godot's `SceneTree.network_peer` before attachment and again before every automated action. Any non-null peer is denied. `ActionApplier.gd` is never reached through the controller when that gate fails.
+`SafetyGate.gd` is asked at the start of a match, at every turn and right before a move goes in. It refuses when:
+
+- Godot has a `network_peer`;
+- the game's `Network.multiplayer_active` is set, which is how a Steam match shows;
+- the game is spectating;
+- the match does not say `singleplayer`;
+- any of this cannot be read.
+
+During a refused match the setup panel stays closed and F8 does nothing.
 
 The constant `NETWORK_CONTROL_COMPILED_IN` is `false`. There is no settings option that flips it.
 
 The Python reference gate mirrors this behavior and has regression tests for public and nominally private network contexts. `tools/validate_repo.py` also fails CI if the repository default configuration enables network control.
 
-## Known gap
+## Client-side
 
-The current game plays online over Steam without a Godot network peer, so the gate does not see those matches. Until it does, take the mod out before playing online.
+`_metadata` sets `client_side`, so the game neither asks opponents for the mod nor tells them about it. That is only fair because the AI cannot play against them. The two go together: a build that lets the AI into online matches must drop `client_side`, so that both players have to install it. A test keeps them paired.
 
 ## Future private experimental matches
 
