@@ -16,15 +16,19 @@ A user-controlled checkbox cannot prove lobby type or consent, so the safety bou
 - the match does not say `singleplayer`;
 - any of this cannot be read.
 
-During a refused match the setup panel stays closed and F8 does nothing.
+During a refused match the setup panel stays closed.
 
-The constant `NETWORK_CONTROL_COMPILED_IN` is `false`. There is no settings option that flips it.
+## F8 online
 
-The Python reference gate mirrors this behavior and has regression tests for public and nominally private network contexts. `tools/validate_repo.py` also fails CI if the repository default configuration enables network control.
+Since 0.0.16, F8 in a refused match opens the panel and lifts every check above except an unreadable scene tree or network state. It lasts until the next match starts. Nothing checks who the opponent is or whether they agreed: that is left to the player.
+
+The constant `NETWORK_CONTROL_COMPILED_IN` is still `false`, but nothing reads it any more. No saved setting turns the AI on online.
+
+The Python reference gate only covers the refusals, not F8, and has regression tests for public and nominally private network contexts. `tools/validate_repo.py` also fails CI if the repository default configuration enables network control.
 
 ## Client-side
 
-`_metadata` sets `client_side`, so the game neither asks opponents for the mod nor tells them about it. That is only fair because the AI cannot play against them. The two go together: a build that lets the AI into online matches must drop `client_side`, so that both players have to install it. A test keeps them paired.
+`_metadata` sets `client_side`, so the game neither asks opponents for the mod nor tells them about it. With F8, an opponent can therefore face the AI without knowing. The mod does not announce it yet.
 
 ## Future private experimental matches
 
@@ -36,4 +40,4 @@ Private network control should only be considered after the current game exposes
 - the consent state is tied to the current session, not a stale local preference;
 - failure to read any required signal denies control.
 
-Until those conditions can be implemented and tested, private network control stays disabled.
+None of this is implemented. F8 goes around it on the player's word.

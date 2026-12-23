@@ -12,7 +12,7 @@ It chooses directions, charge, block height and timing, free cancels and DI, wor
 
 F8 pauses the AI and brings the panel back. Setting the side to `Both` makes it play itself.
 
-**Local matches only.** In an online match the panel stays closed and the AI does nothing. The mod is client-side, so it can stay installed and nobody else needs it.
+**Made for local matches.** Online, the AI stays off until you press F8, and only for that match. The mod is client-side: nobody else needs it, and the game does not tell your opponent that an AI is playing. Only use F8 against someone who agreed to it.
 
 ## Levels
 

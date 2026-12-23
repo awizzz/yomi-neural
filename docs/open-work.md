@@ -18,4 +18,4 @@ At 25 lines a turn most of them go into scouting. Remembering which answers matt
 
 ## Consent for private matches
 
-Letting the AI play a private online match needs proof that the lobby is private and that everyone agreed, for that session. A settings checkbox is not proof. Until then, network control stays compiled out.
+Letting the AI play a private online match needs proof that the lobby is private and that everyone agreed, for that session. F8 skips that and trusts the player. At least telling the opponent in the lobby chat would be a start.
