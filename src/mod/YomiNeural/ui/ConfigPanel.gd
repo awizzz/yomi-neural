@@ -3,6 +3,9 @@ extends CanvasLayer
 signal start_requested(settings)
 signal pause_requested()
 
+const GAME_THEME := "res://theme.tres"
+const PANEL_WIDTH := 230.0
+
 var panel = null
 var difficulty_option = null
 var playstyle_option = null
@@ -30,9 +33,9 @@ func show_for_match(config: Dictionary) -> void:
 	_select_text(playstyle_option, str(ai.get("playstyle", "balanced")))
 	_select_player(str(ai.get("controlled_player", "p1")))
 	overlay_check.pressed = bool(current_config.get("debug", {}).get("overlay", true))
-	status_label.text = "AI paused. Configure it, then press Start AI."
-	_fit_to_viewport()
+	status_label.text = "F8 pauses the AI and reopens this"
 	panel.show()
+	_fit_to_viewport()
 
 
 func hide_panel() -> void:
@@ -57,8 +60,8 @@ func _input(event) -> void:
 			hide_panel()
 		else:
 			emit_signal("pause_requested")
-			_fit_to_viewport()
 			panel.show()
+			_fit_to_viewport()
 		get_tree().set_input_as_handled()
 		return
 	if panel.visible and event.scancode in [KEY_ENTER, KEY_KP_ENTER]:
@@ -69,48 +72,45 @@ func _input(event) -> void:
 func _build_ui() -> void:
 	panel = PanelContainer.new()
 	panel.name = "YomiNeuralConfigPanel"
-	panel.rect_position = Vector2(12, 12)
-	panel.rect_min_size = Vector2(300, 0)
+	if ResourceLoader.exists(GAME_THEME):
+		panel.theme = load(GAME_THEME)
+	var background = StyleBoxFlat.new()
+	background.bg_color = Color(0, 0, 0, 0.92)
+	background.border_color = Color(1, 1, 1)
+	background.set_border_width_all(1)
+	panel.add_stylebox_override("panel", background)
 	add_child(panel)
 
 	var margin = MarginContainer.new()
-	margin.add_constant_override("margin_left", 12)
-	margin.add_constant_override("margin_right", 12)
-	margin.add_constant_override("margin_top", 10)
-	margin.add_constant_override("margin_bottom", 10)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_constant_override("margin_" + side, 8)
 	panel.add_child(margin)
 
 	var root = VBoxContainer.new()
-	root.add_constant_override("separation", 6)
+	root.add_constant_override("separation", 4)
 	margin.add_child(root)
 
 	var title = Label.new()
-	title.text = "YOMI NEURAL — MATCH SETUP"
+	title.text = "YOMI NEURAL"
+	title.align = Label.ALIGN_CENTER
 	root.add_child(title)
 
-	var description = Label.new()
-	description.text = "Offline/local AI only. F8 reopens this panel."
-	description.autowrap = true
-	description.rect_min_size = Vector2(0, 0)
-	root.add_child(description)
+	difficulty_option = _add_option_row(root, "Level", ["human-ish", "strong", "monster", "no-mercy"])
+	playstyle_option = _add_option_row(root, "Style", ["balanced", "aggressive", "mobile", "defensive"])
+	player_option = _add_option_row(root, "AI plays", ["P1", "P2", "Both"])
 
-	difficulty_option = _add_option_row(root, "Difficulty", ["human-ish", "strong", "monster", "no-mercy"])
-	playstyle_option = _add_option_row(root, "Playstyle", ["balanced", "aggressive", "mobile", "defensive"])
-	player_option = _add_option_row(root, "Controlled fighter", ["P1", "P2", "Both"])
+	overlay_check = CheckBox.new()
+	overlay_check.text = "Show what it thinks"
+	root.add_child(overlay_check)
 
 	start_button = Button.new()
-	start_button.text = "Start AI  [Enter]"
+	start_button.text = "Start (Enter)"
 	start_button.connect("pressed", self, "_on_start_pressed")
 	root.add_child(start_button)
 
-	overlay_check = CheckBox.new()
-	overlay_check.text = "Show debug overlay"
-	root.add_child(overlay_check)
-
 	status_label = Label.new()
-	status_label.text = "AI paused."
-	status_label.autowrap = true
-	status_label.rect_min_size = Vector2(0, 0)
+	status_label.align = Label.ALIGN_CENTER
+	status_label.modulate = Color(1, 1, 1, 0.6)
 	root.add_child(status_label)
 
 
@@ -118,11 +118,9 @@ func _fit_to_viewport() -> void:
 	if panel == null:
 		return
 	var viewport_size = get_viewport().get_visible_rect().size
-	var edge = 12.0
-	var available_width = max(300.0, viewport_size.x - edge * 2.0)
-	var width = min(420.0, available_width)
-	panel.rect_position = Vector2(edge, edge)
-	panel.rect_size.x = width
+	var content = panel.get_combined_minimum_size()
+	panel.rect_size = Vector2(max(PANEL_WIDTH, content.x), content.y)
+	panel.rect_position = ((viewport_size - panel.rect_size) / 2.0).floor()
 
 
 func _add_option_row(parent, label_text: String, values: Array):
@@ -131,10 +129,10 @@ func _add_option_row(parent, label_text: String, values: Array):
 	parent.add_child(row)
 	var label = Label.new()
 	label.text = label_text
-	label.rect_min_size = Vector2(120, 0)
+	label.rect_min_size = Vector2(60, 0)
 	row.add_child(label)
 	var option = OptionButton.new()
-	option.rect_min_size = Vector2(160, 0)
+	option.rect_min_size = Vector2(120, 0)
 	option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for value in values:
 		option.add_item(str(value))

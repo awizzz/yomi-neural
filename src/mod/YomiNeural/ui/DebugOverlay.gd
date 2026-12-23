@@ -1,8 +1,25 @@
 extends CanvasLayer
 
+const GAME_THEME := "res://theme.tres"
+
+const STATE_TEXT := {
+	"waiting_for_game_hook": "Ready, start a match",
+	"configured": "Paused",
+	"armed": "On",
+	"attached": "On",
+	"paused": "Paused, F8 for the panel",
+	"thinking": "Thinking",
+	"locked_in": "Locked in, your turn",
+	"decision_applied": "Move chosen",
+}
+const ROUTINE_REASONS := [
+	"native GameHooks registered", "match ended", "match left", "offline/local",
+	"native game_started hook", "waiting for Start AI", "your turn",
+	"configure YOMI Neural, then press Start AI",
+]
+
 var label: Label = null
 var last_snapshot := {}
-var simulation_capability := {}
 var overlay_enabled := true
 
 
@@ -10,9 +27,11 @@ func _ready() -> void:
 	layer = 100
 	label = Label.new()
 	label.name = "YomiNeuralDebugLabel"
-	label.rect_position = Vector2(14, 14)
-	label.rect_min_size = Vector2(430, 150)
-	label.text = "YOMI NEURAL\ninitializing"
+	if ResourceLoader.exists(GAME_THEME):
+		label.theme = load(GAME_THEME)
+	# Under the health bars and the fighter's own gauges.
+	label.rect_position = Vector2(6, 100)
+	label.text = "YOMI NEURAL"
 	add_child(label)
 
 
@@ -27,11 +46,6 @@ func update_snapshot(snapshot: Dictionary) -> void:
 	_render()
 
 
-func set_simulation_capability(snapshot: Dictionary) -> void:
-	simulation_capability = snapshot.duplicate(true)
-	_render()
-
-
 func _render() -> void:
 	if label == null:
 		return
@@ -39,10 +53,11 @@ func _render() -> void:
 	if not overlay_enabled:
 		return
 	var snapshot = last_snapshot
-	var lines = ["YOMI NEURAL — LOCAL AI"]
-	lines.append("State: %s" % str(snapshot.get("state", "waiting")))
+	var lines = ["YOMI NEURAL"]
+	var state = str(snapshot.get("state", "waiting"))
+	lines.append(STATE_TEXT.get(state, state))
 	if snapshot.has("difficulty") or snapshot.has("playstyle"):
-		lines.append("Profile: %s / %s" % [
+		lines.append("%s, %s" % [
 			str(snapshot.get("difficulty", "strong")),
 			str(snapshot.get("playstyle", "balanced")),
 		])
@@ -51,26 +66,16 @@ func _render() -> void:
 			str(snapshot["selected"]),
 			str(snapshot.get("selected_category", "?")),
 		])
-	if snapshot.has("reason"):
-		lines.append("Gate: %s" % str(snapshot["reason"]))
-	var self_position = snapshot.get("self_position", {})
-	var opponent_position = snapshot.get("opponent_position", {})
-	if self_position is Dictionary and opponent_position is Dictionary and not self_position.empty() and not opponent_position.empty():
-		lines.append("Pos: me(%s,%s)  opp(%s,%s)  dist %.1f" % [
-			str(self_position.get("x", "?")),
-			str(self_position.get("y", "?")),
-			str(opponent_position.get("x", "?")),
-			str(opponent_position.get("y", "?")),
-			float(snapshot.get("distance", -1.0)),
-		])
-	if not simulation_capability.empty():
-		lines.append("Ghost sim: %s — %s" % [
-			"ready" if bool(simulation_capability.get("supported", false)) else "blocked",
-			str(simulation_capability.get("reason", "unknown")),
+	if snapshot.has("reason") and not (str(snapshot["reason"]) in ROUTINE_REASONS):
+		lines.append(str(snapshot["reason"]))
+	if int(snapshot.get("simulations", 0)) > 0:
+		lines.append("Played out %d lines in %.1f s" % [
+			int(snapshot["simulations"]),
+			float(snapshot.get("thinking_msec", 0)) / 1000.0,
 		])
 	var prediction = snapshot.get("opponent_prediction", {})
 	if prediction is Dictionary and not prediction.empty():
-		lines.append("Opponent: atk %.0f%% block %.0f%% move %.0f%% grab %.0f%%" % [
+		lines.append("Expects: hit %.0f%% block %.0f%% move %.0f%% grab %.0f%%" % [
 			float(prediction.get("attack", 0.0)) * 100.0,
 			float(prediction.get("block", 0.0)) * 100.0,
 			float(prediction.get("movement", 0.0)) * 100.0,
