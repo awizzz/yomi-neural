@@ -22,12 +22,13 @@ func _init() -> void:
 
 func observe(action_name: String, category: String = "", distance: float = -1.0) -> void:
 	var normalized = action_name.strip_edges().to_lower()
-	# Continue/Wait are engine continuation states, not intentional tactical
-	# choices. Counting them made long animations teach the model that the
-	# opponent was ~90% "other", drowning out real attack/movement tendencies.
-	if normalized in ["continue", "continueauto", "wait", "hold", "fall", ""]:
+	# Continue/Wait are mostly engine continuation states, not choices. Counting
+	# them all made long animations teach the model that the opponent was ~90%
+	# "other". They only count from someone who was free to act.
+	var passive = normalized in ["continue", "continueauto", "wait", "hold", "fall", ""]
+	if passive and category != "idle":
 		return
-	var bucket = _bucket(action_name, category)
+	var bucket = "other" if passive else _bucket(action_name, "")
 	global_counts[bucket] = int(global_counts.get(bucket, 0)) + 1
 	if distance >= 0.0:
 		var band = _distance_band(distance)

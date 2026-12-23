@@ -1,0 +1,782 @@
+extends Reference
+
+# Picks a move by playing it out.
+#
+# Both players choose at the same time in YOMI, so no move is simply "best":
+# each is worth something different against each answer. The strategist fills a
+# table "my option x their answer" by simulation, spending its simulations
+# where they matter, then plays whatever holds up best.
+#
+# decide() is a coroutine: it hands the frame back whenever its time slice is
+# used up.
+
+const GhostSimulator = preload("../core/GhostSimulator.gd")
+const MoveCatalog = preload("../core/MoveCatalog.gd")
+const MoveSettings = preload("../core/MoveSettings.gd")
+const MoveAtlas = preload("MoveAtlas.gd")
+const Judge = preload("Judge.gd")
+const ComboBook = preload("ComboBook.gd")
+const ComboFinder = preload("ComboFinder.gd")
+const Reflexes = preload("Reflexes.gd")
+const OptionBuilder = preload("OptionBuilder.gd")
+const Mixer = preload("Mixer.gd")
+
+const HORIZON := 60
+const COMBO_HORIZON := 130
+const MAX_FOLLOW_UPS := 9
+const MIN_FINALISTS := 4
+const MAX_FINALISTS := 44
+const SETTLED_BETWEEN := 12
+const COUNTERS_TRIED := 6
+const SURPRISE := 25.0
+const RANKS_SHARPENED := 10
+const LINES_SHARPENED := 6
+const REFINE_ROUNDS := 3
+# Working out a combo: answers to be ready for, lines checked against them.
+const COMBO_COLUMNS := 4
+const COMBOS_CHECKED := 4
+# How far to trust that the rival plays perfectly rather than like before.
+const CAUTION := 0.4
+const STALE_COST := 3.0
+const RECENT_KEPT := 5
+const UNTRIED := -100000.0
+const MY_DIRECTIONS := 9
+const THEIR_DIRECTIONS := 4
+
+# How often a sensible player goes for each kind of answer, before looking at
+# the position, and how many of each are worth preparing for.
+const ANSWER_SHARES := {
+	"strike": 0.45, "block": 0.18, "move": 0.13, "hold": 0.12, "dodge": 0.12,
+	"di": 1.0, "burst": 0.2, "setup": 0.04, "super": 0.04, "whiff": 0.02,
+}
+const ANSWER_QUOTAS := {
+	"strike": 3, "block": 1, "move": 1, "hold": 1, "dodge": 1, "di": 3, "burst": 1,
+}
+
+var owner_node = null
+var sim = GhostSimulator.new()
+var catalog = MoveCatalog.new()
+var settings = MoveSettings.new()
+var atlas = MoveAtlas.new()
+var judge = Judge.new()
+var combos = ComboBook.new()
+var finder = ComboFinder.new()
+var reflexes = Reflexes.new()
+var builder = OptionBuilder.new()
+var mixer = Mixer.new()
+
+var simulations_allowed := 90
+var frame_msec := 12.0
+var max_msec := 4500
+var looseness := 8.0
+var mistake_rate := 0.0
+var drop_rate := 0.0
+var habit_weight := 0.5
+
+var last_report := {}
+
+var my_id := 1
+var their_id := 2
+var simulations := 0
+var _slice_started := 0
+var _started := 0
+var _aborted := false
+
+var _rows := []
+var _answers := []
+var _columns := []
+var _table := []
+# How the best simulation of a cell went on: my follow-ups, each with the ones
+# that were nearly picked instead.
+var _lines := {}
+var _line := []
+var _sharpened := {}
+var _plan_ahead := {}
+# Kept from one turn to the next, for each side: the rest of the combo under way
+# and the last moves played.
+var _plans := {1: [], 2: []}
+var _recent := {1: [], 2: []}
+
+
+func setup(next_owner) -> void:
+	owner_node = next_owner
+	sim.setup(next_owner)
+	reflexes.setup(catalog, settings, atlas, judge, combos)
+	builder.setup(catalog, settings, atlas, reflexes)
+	mixer.rng.randomize()
+
+
+func configure(profile: Dictionary, ai_config: Dictionary = {}) -> void:
+	simulations_allowed = int(profile.get("simulations", simulations_allowed))
+	max_msec = int(profile.get("max_think_msec", max_msec))
+	looseness = float(profile.get("looseness", looseness))
+	mistake_rate = float(profile.get("mistake_rate", mistake_rate))
+	drop_rate = float(profile.get("drop_rate", drop_rate))
+	habit_weight = float(profile.get("habit_weight", habit_weight))
+	judge.set_playstyle(str(ai_config.get("playstyle", "balanced")))
+
+
+func release() -> void:
+	settings.clear()
+	sim.release()
+	_plans = {1: [], 2: []}
+	_recent = {1: [], 2: []}
+
+
+# Returns {"name", "data", "extra", ...}, or an empty dictionary when the turn
+# went away in the meantime or the match cannot be simulated (see last_report).
+func decide(source_game, player_id: int, habits: Dictionary = {}):
+	my_id = player_id
+	their_id = 2 if player_id == 1 else 1
+	simulations = 0
+	_aborted = false
+	_slice_started = OS.get_ticks_usec()
+	last_report = {}
+	if not sim.begin_turn(source_game):
+		last_report = {"error": sim.last_error}
+		return {}
+	settings.setup(sim.viewport)
+
+	# Only on the first turns of a match, and not counted as thinking time.
+	for id in [1, 2]:
+		for name in atlas.pending(sim.base.get_player(id)):
+			atlas.measure(sim, id, name, settings)
+			if is_slice_over():
+				yield(owner_node.get_tree(), "idle_frame")
+				if not resume():
+					return {}
+	_started = OS.get_ticks_msec()
+
+	var me = sim.base.get_player(my_id)
+	var rival = sim.base.get_player(their_id)
+	var my_strikes = builder.strikes(me, rival)
+	var their_strikes = builder.strikes(rival, me)
+	_rows = builder.options(
+		me, rival, my_strikes, their_strikes, _scaled(0.2, 12, 44), MY_DIRECTIONS
+	)
+	_answers = builder.options(
+		rival, me, their_strikes, my_strikes, _scaled(0.17, 10, 34), THEIR_DIRECTIONS
+	)
+	_columns = []
+	_table = []
+	_lines = {}
+	_sharpened = {}
+	_plan_ahead = {}
+	for _row in _rows:
+		_table.append({})
+	_recall_plan(me, rival)
+	if _rows.size() > 1:
+		var search = _search(me, rival, habits)
+		if search is GDScriptFunctionState:
+			yield(search, "completed")
+		if _aborted:
+			return {}
+	var choice = _settle()
+	sim.end_turn()
+	return choice
+
+
+func _scaled(share: float, low: int, high: int) -> int:
+	return int(clamp(simulations_allowed * share, low, high))
+
+
+# How many answers of a kind to prepare for. A big budget covers twice as many.
+func _quota(kind: String) -> int:
+	var breadth = clamp(simulations_allowed / 120.0, 1.0, 2.0)
+	return int(ceil(float(ANSWER_QUOTAS.get(kind, 0)) * breadth))
+
+
+func resume() -> bool:
+	if not sim.turn_is_current():
+		_aborted = true
+		return false
+	_slice_started = OS.get_ticks_usec()
+	return true
+
+
+func is_out_of_budget() -> bool:
+	return simulations >= simulations_allowed or OS.get_ticks_msec() - _started >= max_msec
+
+
+func is_slice_over() -> bool:
+	return OS.get_ticks_usec() - _slice_started >= frame_msec * 1000.0
+
+
+# --------------------------------------------------------------- searching ---
+
+func _search(me, rival, habits: Dictionary):
+	_weigh_answers(habits)
+	if rival.busy_interrupt and not me.busy_interrupt:
+		return _work_out_combo()
+	return _compare_answers(me, rival)
+
+
+# The rival can only take it: what counts is how far the combo goes.
+func _work_out_combo():
+	_columns = range(_answers.size())
+	_columns.sort_custom(self, "_by_weight")
+	_columns = _columns.slice(0, min(COMBO_COLUMNS, _columns.size()) - 1)
+	var total = 0.0
+	for column in _columns:
+		total += _answers[column]["weight"]
+	for column in _columns:
+		_answers[column]["weight"] /= total
+	# Some of the budget is set aside to check the best lines afterwards.
+	var others = _columns.size() - 1
+	var checked = int(clamp(simulations_allowed * 0.2 / max(1, others), 2, COMBOS_CHECKED))
+	var reserve = checked * others
+	simulations_allowed -= reserve
+	var step = finder.search(self, _rows, _answers[_columns[0]])
+	if step is GDScriptFunctionState:
+		yield(step, "completed")
+	simulations_allowed += reserve
+	if _aborted:
+		return
+	for row in finder.lines:
+		_table[row][_columns[0]] = finder.lines[row]["score"]
+	var finalists = _leaders(checked)
+	for row in finalists:
+		for column in _columns.slice(1, others) if others > 0 else []:
+			_table[row][column] = _simulate(_rows[row], _answers[column])
+			if is_slice_over():
+				yield(owner_node.get_tree(), "idle_frame")
+				if not resume():
+					return
+	# What was not checked is out of the running.
+	for row in range(_rows.size()):
+		if not row in finalists:
+			_table[row] = {}
+		elif finder.lines.has(row):
+			_plan_ahead[row] = finder.lines[row]["moves"]
+
+
+func _compare_answers(me, rival):
+	# What does each option achieve against the answer to expect first?
+	var expected = 0
+	for answer in range(_answers.size()):
+		if _answers[answer]["weight"] > _answers[expected]["weight"]:
+			expected = answer
+	_columns = [expected]
+	var reference = _passive(_rows)
+	var step = null
+	if not me.busy_interrupt:
+		var jobs = []
+		for row in range(_rows.size()):
+			jobs.append([row, expected])
+		step = _run(jobs)
+		if step is GDScriptFunctionState:
+			yield(step, "completed")
+		if _aborted:
+			return
+		reference = _leaders(1)[0]
+
+	# And what can they do about the best of them?
+	if _answers.size() > 1:
+		var jobs = []
+		for answer in range(_answers.size()):
+			jobs.append([reference, answer])
+		step = _run(jobs)
+		if step is GDScriptFunctionState:
+			yield(step, "completed")
+		if _aborted:
+			return
+		_choose_columns(reference)
+
+	step = _compare_finalists(0.65)
+	if step is GDScriptFunctionState:
+		yield(step, "completed")
+	if _aborted:
+		return
+	step = _refine(me, rival)
+	if step is GDScriptFunctionState:
+		yield(step, "completed")
+
+
+func _passive(options: Array) -> int:
+	for index in range(options.size()):
+		if options[index]["kind"] in ["hold", "di"]:
+			return index
+	return 0
+
+
+func _run(jobs: Array):
+	for job in jobs:
+		if is_out_of_budget():
+			return
+		if _table[job[0]].has(job[1]):
+			continue
+		_table[job[0]][job[1]] = _simulate(
+			_rows[job[0]], _answers[job[1]], _rows[job[0]].get("line", [])
+		)
+		_lines[Vector2(job[0], job[1])] = _line
+		if is_slice_over():
+			yield(owner_node.get_tree(), "idle_frame")
+			if not resume():
+				return
+
+
+# How likely each answer is before trying anything: the usual share of its
+# kind, corrected by what this opponent tends to do.
+func _weigh_answers(habits: Dictionary) -> void:
+	var seen = {}
+	for answer in _answers:
+		var kind = answer["kind"]
+		seen[kind] = int(seen.get(kind, 0)) + 1
+		var weight = float(ANSWER_SHARES.get(kind, 0.02)) / seen[kind]
+		if not habits.empty():
+			weight *= lerp(1.0, _habit(answer, habits) * 7.0, habit_weight)
+		answer["weight"] = weight
+
+
+# Keeps the answers worth preparing for: per kind, the ones that hurt the
+# `reference` row most. A player who sees a strong answer goes for it more often.
+func _choose_columns(reference: int) -> void:
+	var cells = _table[reference]
+	# Whatever turns out to connect counts as an attack, even if it did not look
+	# like one from here.
+	var harmless = cells.get(_passive(_answers), -INF)
+	for answer in range(_answers.size()):
+		if not ANSWER_QUOTAS.has(_answers[answer]["kind"]) and cells.get(answer, INF) < harmless - SURPRISE:
+			_answers[answer]["kind"] = "strike"
+	var ranked = []
+	for answer in range(_answers.size()):
+		ranked.append([-cells.get(answer, 0.0), answer])
+	ranked.sort_custom(self, "_by_first")
+	var shares = {}
+	for answer in _answers:
+		shares[answer["kind"]] = max(shares.get(answer["kind"], 0.0), answer["weight"])
+	# The answer every option has already met stays, whatever it does here.
+	var taken = {_answers[_columns[0]]["kind"]: 1}
+	for item in ranked:
+		var kind = _answers[item[1]]["kind"]
+		if not item[1] in _columns and int(taken.get(kind, 0)) < _quota(kind):
+			taken[kind] = int(taken.get(kind, 0)) + 1
+			_columns.append(item[1])
+	var total = 0.0
+	for column in _columns:
+		var answer = _answers[column]
+		var pull = exp(max(-3.0, (-cells.get(column, 0.0) - ranked[0][0]) / 70.0))
+		answer["weight"] = (0.35 + 0.65 * pull) * shares[answer["kind"]] / taken[answer["kind"]]
+		total += answer["weight"]
+	for column in _columns:
+		_answers[column]["weight"] /= total
+	_columns.sort_custom(self, "_by_weight")
+
+
+func _by_weight(left: int, right: int) -> bool:
+	return _answers[left]["weight"] > _answers[right]["weight"]
+
+
+func _habit(answer: Dictionary, habits: Dictionary) -> float:
+	var name = answer["name"].to_lower()
+	var bucket = "attack"
+	if "jump" in name:
+		bucket = "jump"
+	elif "grab" in name or "throw" in name:
+		bucket = "grab"
+	elif answer["kind"] == "block":
+		bucket = "block"
+	elif answer["kind"] == "burst":
+		bucket = "burst"
+	elif answer["kind"] in ["move", "dodge"]:
+		bucket = "movement"
+	elif answer["kind"] in ["hold", "di"]:
+		bucket = "other"
+	return float(habits.get(bucket, 1.0 / 7.0))
+
+
+# Plays the promising rows against every chosen answer, dropping the weakest
+# as the picture gets clearer.
+func _compare_finalists(share: float):
+	var left = simulations_allowed - simulations
+	var size = int(clamp(1.7 * left * share / _columns.size(), MIN_FINALISTS, MAX_FINALISTS))
+	var contenders = _shortlist(size)
+	for index in range(_columns.size()):
+		var jobs = []
+		for row in contenders:
+			jobs.append([row, _columns[index]])
+		var step = _run(jobs)
+		if step is GDScriptFunctionState:
+			yield(step, "completed")
+		if _aborted:
+			return
+		var keep = int(max(MIN_FINALISTS, ceil(contenders.size() * 0.8)))
+		contenders = _best_of(contenders, keep)
+
+
+# The best attackers, plus the guards: those only look good against an attack,
+# so the first pass says nothing about them.
+func _shortlist(size: int) -> Array:
+	var result = []
+	var guards = []
+	for row in range(_rows.size()):
+		if _rows[row]["kind"] in ["block", "dodge", "di", "burst", "hold"]:
+			guards.append(row)
+	for row in guards:
+		if result.size() < size * 0.5 or _rows[row]["kind"] == "di":
+			result.append(row)
+	for row in _leaders(_rows.size()):
+		if result.size() >= size:
+			break
+		if not row in result:
+			result.append(row)
+	return result
+
+
+func _refine(me, rival):
+	var steps = ["_sharpen_lines", "_try_variants"]
+	if not rival.busy_interrupt:
+		steps.push_front("_look_for_counters")
+	# The favourite can change along the way, so it may be worth another round.
+	for _round in range(REFINE_ROUNDS):
+		for name in steps:
+			var step = call(name, me)
+			if step is GDScriptFunctionState:
+				yield(step, "completed")
+			if _aborted or is_out_of_budget():
+				return
+
+
+# Shows the favourite to the answers that were left out. One that hurts it more
+# than anything known so far becomes a column of its own.
+func _look_for_counters(_me):
+	if _answers.size() <= _columns.size():
+		return
+	var favourite = _leaders(1)[0]
+	var worst = INF
+	for column in _columns:
+		worst = min(worst, _table[favourite].get(column, INF))
+	var jobs = []
+	for answer in range(_answers.size()):
+		if (
+			jobs.size() < COUNTERS_TRIED
+			and not answer in _columns
+			and not _table[favourite].has(answer)
+			and _answers[answer]["kind"] != "di"
+		):
+			jobs.append([favourite, answer])
+	var step = _run(jobs)
+	if step is GDScriptFunctionState:
+		yield(step, "completed")
+	if _aborted:
+		return
+	var counter = -1
+	for job in jobs:
+		var value = _table[favourite].get(job[1], INF)
+		if value < worst - 5.0:
+			worst = value
+			counter = job[1]
+	if counter < 0:
+		return
+	_answers[counter]["weight"] = 0.1
+	_columns.append(counter)
+	jobs = []
+	for row in _leaders(MIN_FINALISTS):
+		jobs.append([row, counter])
+	step = _run(jobs)
+	if step is GDScriptFunctionState:
+		yield(step, "completed")
+
+
+# The reflexes finish an exchange by instinct. The ones that matter most get
+# their follow-ups compared one by one.
+func _sharpen_lines(_me):
+	var tests = _columns.slice(0, 1) if _columns.size() > 1 else _columns
+	var done = 0
+	for rank in range(min(RANKS_SHARPENED, _rows.size())):
+		for column in tests:
+			# Asked again every time: a better line changes the order.
+			var cell = Vector2(_leaders(rank + 1)[rank], column)
+			if _sharpened.has(cell) or _lines.get(cell, []).empty():
+				continue
+			if done >= LINES_SHARPENED or is_out_of_budget():
+				return
+			done += 1
+			_sharpened[cell] = true
+			var step = _sharpen(int(cell.x), column)
+			if step is GDScriptFunctionState:
+				yield(step, "completed")
+			if _aborted:
+				return
+
+
+func _sharpen(row: int, column: int):
+	var cell = Vector2(row, column)
+	var best = _lines.get(cell, [])
+	var depth = 0
+	while depth < best.size():
+		var so_far = _moves(best.slice(0, depth - 1)) if depth > 0 else []
+		for other in best[depth]["others"]:
+			if is_out_of_budget():
+				return
+			var value = _simulate(_rows[row], _answers[column], so_far + [other])
+			if value > _table[row][column] + 1.0:
+				_table[row][column] = value
+				_lines[cell] = _line
+				best = _line
+			if is_slice_over():
+				yield(owner_node.get_tree(), "idle_frame")
+				if not resume():
+					return
+		depth += 1
+
+
+# How the option about to be played was meant to go on.
+func _next_moves(row: int) -> Array:
+	var plan = _plan_ahead.get(row, [])
+	if not plan.empty():
+		return plan.slice(1, plan.size() - 1) if plan.size() > 1 else []
+	for column in _columns:
+		var line = _lines.get(Vector2(row, column), [])
+		if not line.empty():
+			return _moves(line)
+	return []
+
+
+func _moves(line: Array) -> Array:
+	var moves = []
+	for step in line:
+		moves.append(step["move"])
+	return moves
+
+
+# Free cancel on or off, the character's own switches.
+func _try_variants(me):
+	var favourite = _leaders(1)[0]
+	if _rows[favourite].has("varied"):
+		return
+	_rows[favourite]["varied"] = true
+	var tests = _columns.slice(0, 1) if _columns.size() > 1 else _columns
+	for column in tests:
+		if not _table[favourite].has(column):
+			return
+	for variant in builder.variants(me, _rows[favourite]):
+		if is_out_of_budget():
+			return
+		var cells = {}
+		var gain = 0.0
+		for column in tests:
+			cells[column] = _simulate(
+				variant, _answers[column], _moves(_lines.get(Vector2(favourite, column), []))
+			)
+			_lines[Vector2(_rows.size(), column)] = _line
+			gain += (cells[column] - _table[favourite][column]) * _answers[column]["weight"]
+			if is_slice_over():
+				yield(owner_node.get_tree(), "idle_frame")
+				if not resume():
+					return
+		if gain > 1.0:
+			variant["varied"] = true
+			_rows.append(variant)
+			_table.append(cells)
+
+
+# Rows by what they are worth so far, best first.
+func _leaders(count: int) -> Array:
+	return _best_of(range(_rows.size()), count)
+
+
+func _best_of(rows: Array, count: int) -> Array:
+	var weights = []
+	for column in _columns:
+		weights.append(_answers[column]["weight"])
+	var ranked = _rank(rows, _complete_grid(rows), weights)
+	var result = []
+	for item in ranked.slice(0, min(count, ranked.size()) - 1):
+		result.append(item[1])
+	return result
+
+
+# [value, row] pairs, best first. The prior only breaks ties between options
+# that lead to the same place.
+func _rank(rows: Array, grid: Array, weights: Array) -> Array:
+	var ranked = []
+	for index in range(rows.size()):
+		var value = _rows[rows[index]]["prior"] * 0.02 - _staleness(_rows[rows[index]])
+		for column in range(weights.size()):
+			value += grid[index][column] * weights[column]
+		ranked.append([value, rows[index]])
+	ranked.sort_custom(self, "_by_first")
+	return ranked
+
+
+func _by_first(left: Array, right: Array) -> bool:
+	if left[0] != right[0]:
+		return left[0] > right[0]
+	return left[1] < right[1]
+
+
+# Coming back to the same move over and over is how one gets read.
+func _staleness(option: Dictionary) -> float:
+	if option["name"] == "Continue":
+		return 0.0
+	return _recent[my_id].count(option["name"]) * STALE_COST
+
+
+# The table with every cell filled. A pair that was never played is assumed to
+# go the way that answer usually goes, shifted by how good the row looks.
+func _complete_grid(rows: Array) -> Array:
+	var usual = []
+	for column in _columns:
+		var known = []
+		for cells in _table:
+			if cells.has(column):
+				known.append(cells[column])
+		known.sort()
+		# The median: a single knockout must not make everything look like one.
+		usual.append(known[(known.size() - 1) / 2] if not known.empty() else 0.0)
+	var grid = []
+	for row in rows:
+		var cells = _table[row]
+		var lead = 0.0
+		var known = 0
+		for index in range(_columns.size()):
+			if cells.has(_columns[index]):
+				lead += cells[_columns[index]] - usual[index]
+				known += 1
+		lead = lead / known if known > 0 else UNTRIED
+		var line = []
+		for index in range(_columns.size()):
+			line.append(cells.get(_columns[index], usual[index] + lead))
+		grid.append(line)
+	return grid
+
+
+# -------------------------------------------------------------- simulating ---
+
+# Plays one pair of actions and lets the reflexes finish the exchange. `script`
+# replaces my first follow-ups. Leaves what I ended up doing in _line.
+func _simulate(mine: Dictionary, theirs: Dictionary, script: Array = []) -> float:
+	simulations += 1
+	sim.rewind()
+	var me = sim.fighter(my_id)
+	var rival = sim.fighter(their_id)
+	var my_trail = []
+	var their_trail = []
+	combos.note(my_trail, me, mine)
+	combos.note(their_trail, rival, theirs)
+	sim.queue_action(my_id, mine)
+	sim.queue_action(their_id, theirs)
+	_line = let_it_settle(me, rival, my_trail, their_trail, script)
+	combos.learn(me, my_trail)
+	combos.learn(rival, their_trail)
+	return judge.score(me, rival)
+
+
+# Lets both sides react until nothing is left hanging. Returns what I did while
+# the rival could not act, each time with what I nearly did instead.
+func let_it_settle(me, rival, my_trail := [], their_trail := [], script := []) -> Array:
+	var line = []
+	var played = 0
+	var follow_ups = 0
+	var horizon = HORIZON
+	while played < horizon:
+		if sim.turn_is_open():
+			if me.combo_count > 0 or rival.combo_count > 0:
+				horizon = COMBO_HORIZON
+			follow_ups += 1
+			if follow_ups > MAX_FOLLOW_UPS or _is_settled(me, rival):
+				break
+			var my_next = reflexes.respond(me)
+			if not me.busy_interrupt and rival.busy_interrupt:
+				if line.size() < script.size() and is_legal(me, script[line.size()]):
+					my_next = script[line.size()]
+				line.append({"move": my_next, "others": reflexes.other_strikes})
+			var their_next = reflexes.respond(rival)
+			combos.note(my_trail, me, my_next)
+			combos.note(their_trail, rival, their_next)
+			sim.queue_action(my_id, my_next)
+			sim.queue_action(their_id, their_next)
+		played += sim.advance(horizon - played)
+		if sim.work.game_finished or not sim.turn_is_open():
+			break
+	return line
+
+
+func is_legal(fighter, action: Dictionary) -> bool:
+	if action["name"] == "Continue":
+		return true
+	for state in catalog.legal_states(fighter):
+		if state.state_name == action["name"]:
+			return true
+	return false
+
+
+# A combo worked out last turn is worth finishing: its next hit goes on the
+# list with the rest of the line attached.
+func _recall_plan(me, rival) -> void:
+	var plan = _plans[my_id]
+	_plans[my_id] = []
+	if plan.empty() or not rival.busy_interrupt or me.busy_interrupt or not is_legal(me, plan[0]):
+		return
+	var next = plan[0]
+	var line = plan.slice(1, plan.size() - 1) if plan.size() > 1 else []
+	for row in _rows:
+		if row["name"] == next["name"] and to_json(row["data"]) == to_json(next["data"]):
+			row["line"] = line
+			return
+	var state = me.state_machine.get_state(next["name"]) if next["name"] != "Continue" else null
+	var recalled = builder.option(me, state, next["data"], 40.0, "strike")
+	recalled["line"] = line
+	_rows.append(recalled)
+	_table.append({})
+
+
+func _is_settled(me, rival) -> bool:
+	if me.busy_interrupt or rival.busy_interrupt:
+		return false
+	return reflexes.incoming(me).empty() and reflexes.incoming(rival).empty()
+
+
+# ---------------------------------------------------------------- choosing ---
+
+func _settle() -> Dictionary:
+	var finalists = []
+	for row in _leaders(SETTLED_BETWEEN):
+		if finalists.empty() or not _table[row].empty():
+			finalists.append(row)
+	var grid = _complete_grid(finalists)
+	var weights = []
+	for column in _columns:
+		weights.append(_answers[column]["weight"])
+	if _columns.size() > 1 and finalists.size() > 1:
+		# Partly what they tend to do, partly what they should do against us.
+		var adapted = mixer.adapted_answers(grid)
+		for index in range(weights.size()):
+			weights[index] = lerp(weights[index], adapted[index], CAUTION)
+	var scored = _rank(finalists, grid, weights)
+
+	var values = []
+	for item in scored:
+		values.append(item[0])
+	var drawn = mixer.slip(values) if mixer.rng.randf() < mistake_rate else mixer.draw(values, looseness)
+	var picked = scored[drawn][1]
+	# People fumble combos too: any move will do.
+	if not _plan_ahead.empty() and mixer.rng.randf() < drop_rate:
+		picked = mixer.rng.randi() % _rows.size()
+	var option = _rows[picked]
+
+	var candidates = []
+	for item in scored.slice(0, min(7, scored.size()) - 1):
+		candidates.append({
+			"name": _rows[item[1]]["name"],
+			"category": _rows[item[1]]["kind"],
+			"score": item[0],
+		})
+	if option["name"] != "Continue":
+		var recent = _recent[my_id]
+		recent.push_front(option["name"])
+		recent.resize(int(min(recent.size(), RECENT_KEPT)))
+	_plans[my_id] = _next_moves(picked)
+	var spent = OS.get_ticks_msec() - _started
+	last_report = {"simulations": simulations, "msec": spent}
+	return {
+		"name": option["name"],
+		"data": option["data"],
+		"extra": option["extra"],
+		"category": option["kind"],
+		"score": scored[drawn][0],
+		"candidates": candidates,
+		"simulations": simulations,
+		"msec": spent,
+	}

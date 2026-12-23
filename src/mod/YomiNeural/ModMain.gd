@@ -1,9 +1,11 @@
 extends Node
 
 const GAME_HOOK_EXTENSION := "res://YomiNeural/hooks/YomiNeuralGameHooks.gd"
+const CONFIG_SCHEMA := 2
 const DEFAULT_CONFIG := {
+	"schema": CONFIG_SCHEMA,
 	"ai": {
-		"policy": "heuristic",
+		"policy": "search",
 		"difficulty": "strong",
 		"playstyle": "balanced",
 		"controlled_player": "p1",
@@ -15,7 +17,7 @@ const DEFAULT_CONFIG := {
 			"distance": 0.15
 		}
 	},
-	"debug": {"overlay": true, "telemetry": true, "simulation_probe": false, "log_level": "INFO"},
+	"debug": {"overlay": true, "telemetry": true, "log_level": "INFO"},
 	"multiplayer": {
 		"network_control_enabled": false,
 		"experimental_private_matches_only": true
@@ -53,18 +55,27 @@ func _ready() -> void:
 	add_child(config_panel)
 	config_panel.connect("start_requested", self, "_on_start_requested")
 	config_panel.connect("pause_requested", self, "_on_pause_requested")
-	if bool(config.get("debug", {}).get("simulation_probe", false)):
-		print("YOMI Neural simulation probe is disabled in the hook-runtime build")
-	print("YOMI Neural 0.0.11 loaded; native GameHooks runtime active; network control disabled")
+	print("YOMI Neural 0.0.14 loaded; native GameHooks runtime active; network control disabled")
 
 
 func yomi_neural_game_started(game_node, match_data: Dictionary) -> void:
 	if controller == null or not is_instance_valid(controller):
 		return
+	# Replays and undos rebuild the match too. The AI carries on after an undo,
+	# and nobody needs the setup panel on top of a replay.
+	if _is_playback(match_data):
+		return
 	controller.set_ai_enabled(false)
 	controller.on_game_started(game_node, match_data)
 	if config_panel != null and is_instance_valid(config_panel):
 		config_panel.show_for_match(config)
+
+
+func _is_playback(match_data: Dictionary) -> bool:
+	if match_data.has("replay"):
+		return true
+	var replays = get_node_or_null("/root/ReplayManager")
+	return replays != null and bool(replays.playback)
 
 
 func yomi_neural_player_actionable(game_node, player) -> void:
@@ -125,7 +136,16 @@ func _load_config() -> Dictionary:
 	file.close()
 	if not (parsed is Dictionary):
 		return DEFAULT_CONFIG.duplicate(true)
-	return _merge_defaults(parsed, DEFAULT_CONFIG)
+	return _merge_defaults(_upgrade_config(parsed), DEFAULT_CONFIG)
+
+
+# Configs saved before the simulation engine existed all name the old policy.
+func _upgrade_config(saved: Dictionary) -> Dictionary:
+	if int(saved.get("schema", 1)) < CONFIG_SCHEMA:
+		saved["schema"] = CONFIG_SCHEMA
+		if saved.get("ai", null) is Dictionary:
+			saved["ai"]["policy"] = DEFAULT_CONFIG["ai"]["policy"]
+	return saved
 
 
 func _save_config() -> void:

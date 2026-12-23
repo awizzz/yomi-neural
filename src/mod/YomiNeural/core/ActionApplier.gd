@@ -1,75 +1,42 @@
 extends Reference
 
+# Locks a decision in through ActionButtons.on_action_submitted(), the function
+# the game itself calls with an explicit action, settings and extras. The
+# buttons are never pressed, so the prediction ghost does not give the AI away.
 
-func apply(action: Dictionary, fighter, action_buttons = null):
+
+func apply(action: Dictionary, fighter, panel) -> Dictionary:
 	if fighter == null or not is_instance_valid(fighter):
 		return {"applied": false, "error": "fighter missing"}
 	var action_name = str(action.get("name", ""))
 	if action_name == "":
 		return {"applied": false, "error": "action name missing"}
-	var data = action.get("data")
-	var extra = _normalize_extra(action.get("extra", {}))
+	if panel == null or not is_instance_valid(panel):
+		return {"applied": false, "error": "action panel missing"}
+	if not panel.has_method("on_action_submitted"):
+		return {"applied": false, "error": "native submit hook unavailable"}
+	if panel.get("active") != true:
+		return {"applied": false, "error": "action panel inactive"}
 
-	# Live YOMI does more than emit action_selected. A real click first selects
-	# the native button, then _on_submit_pressed() waits two idle frames, waits
-	# for can_lock_in, reads move-specific data and finally submits the action.
-	# Await that exact coroutine so data-heavy moves and AI-vs-AI use the same
-	# lock-in lifecycle as a human player.
-	if action_buttons != null and is_instance_valid(action_buttons):
-		if action_buttons.get("active") != true:
-			return {"applied": false, "error": "action panel inactive"}
-		var button = action.get("button")
-		if button == null or not is_instance_valid(button):
-			return {"applied": false, "error": "native action button missing"}
-		if not action_buttons.has_method("on_action_selected"):
-			return {"applied": false, "error": "native selection hook unavailable"}
-		if not action_buttons.has_method("_on_submit_pressed"):
-			return {"applied": false, "error": "native lock-in hook unavailable"}
-
-		action_buttons.call("on_action_selected", action_name, button)
-		var submission = action_buttons.call("_on_submit_pressed")
-		if submission is GDScriptFunctionState:
-			yield(submission, "completed")
-
-		# Capture the state immediately after YOMI's own lock-in coroutine
-		# completes. This is intentionally diagnostic as well as defensive.
-		var queued_action = fighter.get("queued_action")
-		var state_interruptable = fighter.get("state_interruptable")
-		var panel_active = action_buttons.get("active")
-		var locked_in = action_buttons.get("locked_in")
-		return {
-			"applied": true,
-			"path": "action_buttons.native_lock_in",
-			"action": action_name,
-			"commit_state": {
-				"queued_action": queued_action,
-				"state_interruptable": state_interruptable,
-				"panel_active": panel_active,
-				"locked_in": locked_in,
-			},
-		}
-
-	# Fallback for non-UI/headless contexts. This queues the Fighter action but
-	# does not provide YOMI's UI turn-ended signal, so live matches should never
-	# prefer this path when ActionButtons exists.
-	if fighter.has_method("on_action_selected"):
-		fighter.call("on_action_selected", action_name, data, extra)
-		return {"applied": true, "path": "fighter.on_action_selected_fallback", "action": action_name}
-	if fighter.has_signal("action_selected"):
-		fighter.emit_signal("action_selected", action_name, data, extra)
-		return {"applied": true, "path": "action_selected signal fallback", "action": action_name}
-	return {"applied": false, "error": "native action hook unavailable"}
+	panel.on_action_submitted(action_name, action.get("data"), _complete_extra(action.get("extra")))
+	panel.set("locked_in", true)
+	if panel.get("active") == true:
+		return {"applied": false, "error": "the panel refused the action"}
+	return {
+		"applied": true,
+		"path": "action_buttons.on_action_submitted",
+		"action": action_name,
+	}
 
 
-func _normalize_extra(extra) -> Dictionary:
+func _complete_extra(extra) -> Dictionary:
 	var result = extra.duplicate(true) if extra is Dictionary else {}
-	var di = result.get("DI", result.get("di", {"x": 0, "y": 0}))
-	if di is Dictionary:
-		result["DI"] = {"x": str(int(di.get("x", 0))), "y": str(int(di.get("y", 0)))}
-	if result.has("di"):
-		result.erase("di")
+	var di = result.get("DI", {})
+	if not (di is Dictionary):
+		di = {}
+	result["DI"] = {"x": int(di.get("x", 0)), "y": int(di.get("y", 0))}
 	result["feint"] = bool(result.get("feint", false))
 	result["reverse"] = bool(result.get("reverse", false))
 	var prediction = result.get("prediction", -1)
-	result["prediction"] = -1 if prediction == null or prediction is Dictionary else int(prediction)
+	result["prediction"] = int(prediction) if prediction is int or prediction is float else -1
 	return result

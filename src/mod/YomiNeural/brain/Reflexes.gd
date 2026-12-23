@@ -1,0 +1,250 @@
+extends Reference
+
+# Cheap, sensible choices for both sides once a simulation is past the pair of
+# actions being tested: finish the combo, punish what is punishable, block what
+# is coming. Without them every simulation would stop at the first contact and
+# a blocked or whiffed attack would look free.
+
+const COMBO_REPEAT_COST := 18.0
+const SUPER_COST := 34.0
+const THROW_DAMAGE := 100.0
+const PROJECTILE_REACH := 130.0
+const PROMISE_WEIGHT := 0.8
+const CHASE_REACH := 95.0
+const FASTEST_STRIKE := 5
+const OTHERS_KEPT := 3
+const LENIENCE := 24.0
+const DOUBT_COST := 25.0
+
+# After respond(): the strikes that came close to being chosen, ready to play.
+var other_strikes := []
+
+var catalog = null
+var settings = null
+var atlas = null
+var judge = null
+var combos = null
+
+
+func setup(next_catalog, next_settings, next_atlas, next_judge, next_combos) -> void:
+	catalog = next_catalog
+	settings = next_settings
+	atlas = next_atlas
+	judge = next_judge
+	combos = next_combos
+
+
+func respond(fighter) -> Dictionary:
+	other_strikes = []
+	if fighter.busy_interrupt:
+		return hold(fighter)
+	var rival = fighter.opponent
+	var target = atlas.describe_target(fighter, rival)
+	var danger = incoming(fighter)
+	var landing = _contact_of_current_move(fighter)
+	if not landing.empty() and (danger.empty() or landing[0] <= danger[0]):
+		return hold(fighter)
+	if rival.busy_interrupt:
+		var time_left = judge.ticks_until_free(rival)
+		var strike = best_strike(fighter, target, time_left)
+		var approach = chase(fighter, target, time_left)
+		if not approach.empty():
+			other_strikes.append(approach)
+		if strike.empty():
+			strike = approach
+		if not strike.empty() and (danger.empty() or strike["contact"] < danger[0]):
+			return strike
+	if not danger.empty():
+		return defend(fighter, danger)
+	return hold(fighter)
+
+
+func hold(fighter) -> Dictionary:
+	return {"name": "Continue", "data": null, "extra": plain_extra(fighter)}
+
+
+# Nudges away from the attacker by default: it is what shortens most combos.
+func plain_extra(fighter) -> Dictionary:
+	return {
+		"DI": {"x": -100 * fighter.get_opponent_dir(), "y": 0},
+		"reverse": false,
+		"feint": false,
+		"prediction": -1,
+	}
+
+
+# The most rewarding move that connects before the rival can act again.
+func best_strike(fighter, target: Dictionary, deadline: int) -> Dictionary:
+	var found = []
+	for state in catalog.legal_states(fighter):
+		var info = atlas.entry(fighter, state.state_name)
+		if not atlas.can_hit(info):
+			continue
+		var contact = atlas.first_contact(info, target)
+		if contact.empty() or contact[0] > deadline:
+			continue
+		var value = strike_value(fighter, state, info, contact)
+		if value > 0.0:
+			found.append([value, state, contact[0]])
+	if found.empty():
+		return {}
+	found.sort_custom(self, "_by_first")
+	var aim = aim_at(fighter, fighter.opponent)
+	for item in found.slice(1, min(OTHERS_KEPT, found.size() - 1)) if found.size() > 1 else []:
+		other_strikes.append(_strike(fighter, item, aim))
+	return _strike(fighter, found[0], aim)
+
+
+# What could come next against a rival who cannot act: every strike that connects
+# in time, those that only just miss on paper (the atlas is a rough guide, a
+# simulation will tell), and a way to follow a rival sent flying.
+func next_hits(fighter, count: int) -> Array:
+	var target = atlas.describe_target(fighter, fighter.opponent)
+	var deadline = judge.ticks_until_free(fighter.opponent)
+	var easier = target.duplicate()
+	easier["half_width"] += LENIENCE
+	easier["half_height"] += LENIENCE
+	var found = []
+	for state in catalog.legal_states(fighter):
+		var info = atlas.entry(fighter, state.state_name)
+		if not atlas.can_hit(info):
+			continue
+		var contact = atlas.first_contact(info, target)
+		var doubt = 0.0
+		if contact.empty() or contact[0] > deadline:
+			contact = atlas.first_contact(info, easier)
+			doubt = DOUBT_COST
+		if contact.empty() or contact[0] > deadline + 3:
+			continue
+		var value = strike_value(fighter, state, info, contact) - doubt
+		if value > 0.0:
+			found.append([value, state, contact[0]])
+	found.sort_custom(self, "_by_first")
+	var aim = aim_at(fighter, fighter.opponent)
+	var hits = []
+	for item in found.slice(0, min(count, found.size()) - 1) if not found.empty() else []:
+		hits.append(_strike(fighter, item, aim))
+	var approach = chase(fighter, target, deadline)
+	if not approach.empty():
+		hits.append(approach)
+	return hits
+
+
+# A way to follow a rival who was sent out of reach: the quickest move that
+# ends close enough to hit them before they recover.
+func chase(fighter, target: Dictionary, deadline: int) -> Dictionary:
+	var best = {}
+	var best_cost = CHASE_REACH
+	for state in catalog.legal_states(fighter):
+		if state.type != CharacterState.ActionType.Movement:
+			continue
+		var info = atlas.entry(fighter, state.state_name)
+		if info.empty() or atlas.can_hit(info) or info["free_at"] + FASTEST_STRIKE > deadline:
+			continue
+		var travel = Vector2(info["path_x"][-1], info["path_y"][-1])
+		var goal = atlas.target_after(target, info["free_at"])
+		# A move with a direction wheel goes where it is pointed.
+		if info["aimed"]:
+			travel = goal.normalized() * min(goal.length(), travel.length())
+		var cost = goal.distance_to(travel) + info["free_at"] * 1.5
+		if cost < best_cost and goal.length() > goal.distance_to(travel) + 15.0:
+			best_cost = cost
+			var aim = Vector2(goal.x * fighter.get_opponent_dir(), goal.y).normalized()
+			best = {
+				"name": state.state_name,
+				"data": settings.aimed_value(fighter, state, aim),
+				"extra": plain_extra(fighter),
+				"contact": info["free_at"] + FASTEST_STRIKE,
+			}
+	return best
+
+
+func _strike(fighter, item: Array, aim: Vector2) -> Dictionary:
+	return {
+		"name": item[1].state_name,
+		"data": settings.aimed_value(fighter, item[1], aim),
+		"extra": plain_extra(fighter),
+		"contact": item[2],
+	}
+
+
+func _by_first(left: Array, right: Array) -> bool:
+	return left[0] > right[0]
+
+
+func strike_value(fighter, state, info: Dictionary, contact: Array) -> float:
+	var value = float(info["damage"])
+	if info["throw"]:
+		value = max(value, THROW_DAMAGE)
+	value = max(value, 12.0)
+	value -= float(contact[0]) * 0.8
+	value -= float(state.super_level_) * SUPER_COST
+	value -= float(fighter.combo_moves_used.get(state.state_name, 0)) * COMBO_REPEAT_COST
+	return value + combos.promise(fighter, state.state_name) * PROMISE_WEIGHT
+
+
+func aim_at(fighter, rival) -> Vector2:
+	var mine = fighter.get_hurtbox_center_float()
+	var theirs = rival.get_hurtbox_center_float()
+	var aim = theirs - mine
+	return aim.normalized() if aim.length() > 1.0 else Vector2(fighter.get_opponent_dir(), 0)
+
+
+# Earliest thing about to hit this fighter: [ticks, damage, is throw, is low].
+func incoming(fighter) -> Array:
+	var rival = fighter.opponent
+	var danger = _contact_of_current_move(rival)
+	var here = fighter.get_hurtbox_center_float()
+	for object in fighter.objs_map.values():
+		if object == null or not is_instance_valid(object) or object == fighter or object == rival:
+			continue
+		var state = object.current_state()
+		if object.disabled or object.id == fighter.id or state == null or not state.has_hitboxes:
+			continue
+		var offset = here - object.get_center_position_float()
+		if abs(offset.x) < PROJECTILE_REACH and abs(offset.y) < PROJECTILE_REACH:
+			var wait = 1 + int(offset.length() / 16.0)
+			if danger.empty() or wait < danger[0]:
+				danger = [wait, 40, false, false]
+	return danger
+
+
+func _contact_of_current_move(attacker) -> Array:
+	var state = attacker.current_state()
+	if state.is_hurt_state:
+		return []
+	var info = atlas.current_entry(attacker)
+	if not atlas.can_hit(info):
+		return []
+	var target = atlas.describe_target(attacker, attacker.opponent, attacker.get_facing_int())
+	return atlas.first_contact(info, target, int(state.current_tick) + 1)
+
+
+func defend(fighter, danger: Array) -> Dictionary:
+	var options = catalog.legal_states(fighter)
+	if danger[2]:
+		for name in ["Jump", "DoubleJump", "Roll", "SpotDodge"]:
+			for state in options:
+				if state.state_name == name:
+					return {
+						"name": name,
+						"data": settings.aimed_value(
+							fighter, state, Vector2(-fighter.get_opponent_dir(), -1).normalized()
+						),
+						"extra": plain_extra(fighter),
+					}
+	for state in options:
+		if state.get("IS_NEW_PARRY") and not state.push:
+			return {
+				"name": state.state_name,
+				"data": block_data(danger[0], danger[3]),
+				"extra": plain_extra(fighter),
+			}
+	return hold(fighter)
+
+
+func block_data(timing: int, low: bool) -> Dictionary:
+	return {
+		"Block Height": {"x": 0, "y": 1 if low else 0},
+		"Melee Parry Timing": {"count": int(clamp(timing, 1, 20))},
+	}
