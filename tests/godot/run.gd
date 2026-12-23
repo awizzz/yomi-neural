@@ -1,0 +1,220 @@
+extends SceneTree
+
+# Compiles every script of the mod with the game's engine version and checks
+# the parts that do not need a match. Started by tools/test_gdscript.py.
+
+const MOD := "res://YomiNeural"
+
+var failures := 0
+var current := ""
+
+
+class FakeFighter:
+	extends Reference
+	var filename := "res://Fake.tscn"
+	var hp := 1000
+	var combo_count := 0
+	var opponent = null
+	var state_name := "Wait"
+	func is_grounded() -> bool:
+		return true
+	func current_state():
+		return self
+
+
+func _init() -> void:
+	for name in [
+		"scripts_compile",
+		"mixer_balances_rock_paper_scissors",
+		"mixer_drops_a_losing_answer",
+		"mixer_only_draws_close_calls",
+		"mixer_slips_are_believable",
+		"combo_book_learns_what_follows_a_hit",
+		"combo_book_ignores_a_new_opening",
+		"first_contact_meets_the_target",
+		"a_homing_move_reaches_anyone",
+		"idle_turns_only_count_when_free",
+		"profiles_get_stronger",
+		"old_configs_move_to_the_search",
+		"network_sessions_are_refused",
+	]:
+		current = name
+		call("test_" + name)
+	print("%d failure(s)" % failures)
+	quit(1 if failures > 0 else 0)
+
+
+func check(condition: bool, message: String) -> void:
+	if not condition:
+		failures += 1
+		printerr("FAIL %s: %s" % [current, message])
+
+
+func make(path: String):
+	return load(MOD + "/" + path).new()
+
+
+func scripts_in(folder: String) -> Array:
+	var found = []
+	var directory = Directory.new()
+	directory.open(folder)
+	directory.list_dir_begin(true)
+	var name = directory.get_next()
+	while name != "":
+		if directory.current_is_dir():
+			found += scripts_in(folder + "/" + name)
+		elif name.ends_with(".gd"):
+			found.append(folder + "/" + name)
+		name = directory.get_next()
+	return found
+
+
+func test_scripts_compile() -> void:
+	var paths = scripts_in(MOD)
+	check(paths.size() > 10, "found only %d scripts" % paths.size())
+	for path in paths:
+		var script = load(path)
+		check(script != null and script.can_instance(), path + " does not compile")
+
+
+func test_mixer_balances_rock_paper_scissors() -> void:
+	var shares = make("brain/Mixer.gd").adapted_answers([[0, -1, 1], [1, 0, -1], [-1, 1, 0]])
+	for share in shares:
+		check(abs(share - 1.0 / 3.0) < 0.08, "expected a third, got %s" % share)
+
+
+func test_mixer_drops_a_losing_answer() -> void:
+	# The second answer is better for the rival whatever we do.
+	var shares = make("brain/Mixer.gd").adapted_answers([[50, -50], [40, -60]])
+	check(shares[1] > 0.9, "expected the good answer, got %s" % [shares])
+
+
+func test_mixer_only_draws_close_calls() -> void:
+	var mixer = make("brain/Mixer.gd")
+	var values = [100.0, 96.0]
+	for _index in range(40):
+		values.append(80.0)
+	var seen = {}
+	for _index in range(300):
+		seen[mixer.draw(values, 8.0)] = true
+	check(seen.has(0) and seen.has(1), "close calls should both be drawn")
+	check(seen.size() == 2, "poor options were drawn: %s" % [seen.keys()])
+
+
+func test_mixer_slips_are_believable() -> void:
+	var mixer = make("brain/Mixer.gd")
+	for _index in range(200):
+		var slip = mixer.slip([100.0, 90.0, 70.0, -40.0])
+		check(slip in [1, 2], "expected a near miss, got option %d" % slip)
+	check(mixer.slip([100.0]) == 0, "nothing else to pick")
+	check(mixer.slip([100.0, -100.0]) == 0, "throwing the match is not a slip")
+
+
+func test_combo_book_learns_what_follows_a_hit() -> void:
+	var book = make("brain/ComboBook.gd")
+	var me = FakeFighter.new()
+	me.opponent = FakeFighter.new()
+	for _index in range(12):
+		var trail = []
+		me.combo_count = 0
+		me.opponent.hp = 1000
+		book.note(trail, me, {"name": "Jab"})
+		me.combo_count = 1
+		me.opponent.hp = 960
+		book.note(trail, me, {"name": "Launcher"})
+		me.opponent.hp = 830
+		book.learn(me, trail)
+	me.combo_count = 0
+	check(book.promise(me, "Jab") > 110.0, "the jab leads to 130 more")
+	check(book.promise(me, "Launcher") == 0.0, "nothing follows the launcher")
+
+
+func test_combo_book_ignores_a_new_opening() -> void:
+	var book = make("brain/ComboBook.gd")
+	var me = FakeFighter.new()
+	me.opponent = FakeFighter.new()
+	var trail = []
+	book.note(trail, me, {"name": "Jab"})
+	me.opponent.hp = 960
+	book.note(trail, me, {"name": "Launcher"})
+	me.opponent.hp = 830
+	book.learn(me, trail)
+	check(book.promise(me, "Jab") == 0.0, "the combo had dropped in between")
+
+
+func test_first_contact_meets_the_target() -> void:
+	var atlas = make("brain/MoveAtlas.gd")
+	# tick, left, right, top, bottom, damage, throw, hits air, hits ground, otg, low
+	var move = {"boxes": [
+		[6, 10, 40, -30, -5, 80, false, false, true, false, false],
+		[9, 10, 90, -30, -5, 80, false, false, true, false, false],
+	]}
+	var target = {
+		"x": 35.0, "y": -18.0, "floor": -18.0, "vx": 0.0, "vy": 0.0, "gravity": 0.5,
+		"half_width": 12.0, "half_height": 18.0, "airborne": false, "otg": false, "hitlag": 0,
+	}
+	check(atlas.first_contact(move, target)[0] == 6, "close target is hit at once")
+	target["x"] = 80.0
+	check(atlas.first_contact(move, target)[0] == 9, "far target is hit by the second box")
+	target["x"] = 200.0
+	check(atlas.first_contact(move, target).empty(), "out of reach")
+	target["x"] = 35.0
+	target["airborne"] = true
+	check(atlas.first_contact(move, target).empty(), "the move does not hit airborne targets")
+
+
+func test_a_homing_move_reaches_anyone() -> void:
+	var atlas = make("brain/MoveAtlas.gd")
+	var teleport = {"boxes": [[20, 480, 528, -40, 0, 30]], "damage": 204, "throw": false, "homing": 20}
+	check(atlas.first_contact(teleport, {"x": 120.0})[0] == 20, "it hits wherever the rival is")
+	check(atlas.first_contact(teleport, {"x": 120.0}, 15)[0] == 5, "already 15 ticks into the move")
+	check(atlas.first_contact(teleport, {"x": 120.0}, 25).empty(), "it has already struck")
+
+
+func test_idle_turns_only_count_when_free() -> void:
+	var model = make("ai/OpponentModel.gd")
+	for _index in range(6):
+		model.observe("Continue", "", 100.0)
+	check(abs(model.probabilities()["other"] - 1.0 / 7.0) < 0.001, "busy turns say nothing")
+	for _index in range(6):
+		model.observe("Continue", "idle", 100.0)
+	check(model.probabilities()["other"] > 0.4, "a passive player should be noticed")
+
+
+func test_profiles_get_stronger() -> void:
+	var profiles = make("ai/DifficultyProfiles.gd")
+	var last = profiles.resolve("human-ish")
+	for name in ["strong", "monster", "no-mercy"]:
+		var next = profiles.resolve(name)
+		check(next["simulations"] > last["simulations"], name + " should look further")
+		check(next["mistake_rate"] < last["mistake_rate"], name + " should slip less")
+		check(next["looseness"] < last["looseness"], name + " should give away less")
+		last = next
+
+
+func test_old_configs_move_to_the_search() -> void:
+	var mod = load(MOD + "/ModMain.gd")
+	var node = mod.new(self)
+	var upgraded = node._upgrade_config({"ai": {"policy": "heuristic", "difficulty": "monster"}})
+	check(upgraded["ai"]["policy"] == "search", "the old policy should be replaced")
+	check(upgraded["ai"]["difficulty"] == "monster", "the rest is kept")
+	var chosen = {"schema": 2, "ai": {"policy": "heuristic"}}
+	check(node._upgrade_config(chosen)["ai"]["policy"] == "heuristic", "a later choice is kept")
+	node.free()
+
+
+# Stands in for the mod loader above.
+func installScriptExtension(_path) -> void:
+	pass
+
+
+func test_network_sessions_are_refused() -> void:
+	var gate = make("core/SafetyGate.gd")
+	check(gate.evaluate(self)["allowed"], "local play is allowed")
+	var peer = NetworkedMultiplayerENet.new()
+	check(peer.create_server(29471, 1) == OK, "test server")
+	network_peer = peer
+	check(not gate.evaluate(self)["allowed"], "a network peer must stop the AI")
+	network_peer = null
+	peer.close_connection()
+	check(not gate.evaluate(null)["allowed"], "no scene tree, no control")

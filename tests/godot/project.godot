@@ -1,0 +1,28 @@
+; Throwaway project for tests/godot/run.gd. The stubs stand in for the few game
+; classes the mod names, so its scripts compile without a copy of the game.
+config_version=4
+
+_global_script_classes=[ {
+"base": "Node",
+"class": "CharacterState",
+"language": "GDScript",
+"path": "res://stubs/CharacterState.gd"
+}, {
+"base": "Node2D",
+"class": "Hitbox",
+"language": "GDScript",
+"path": "res://stubs/Hitbox.gd"
+}, {
+"base": "Hitbox",
+"class": "ThrowBox",
+"language": "GDScript",
+"path": "res://stubs/ThrowBox.gd"
+} ]
+_global_script_class_icons={
+"CharacterState": "",
+"Hitbox": "",
+"ThrowBox": ""
+}
+
+[application]
+config/name="YOMI Neural tests"

@@ -24,6 +24,12 @@ jobs:
         run: python tools/validate_repo.py
       - name: GDScript integration checks
         run: python tools/check_gdscript.py
+      - name: GDScript tests
+        run: |
+          curl -sSLo "$RUNNER_TEMP/godot.zip" https://github.com/godotengine/godot-builds/releases/download/3.5.3-stable/Godot_v3.5.3-stable_linux_headless.64.zip
+          echo "f42a032d0427dd6127cf4f07b401f8a6a2f595be16271fbe21c7b8f2121ec9a9  $RUNNER_TEMP/godot.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          python tools/test_gdscript.py --godot "$RUNNER_TEMP/godot/Godot_v3.5.3-stable_linux_headless.64"
       - name: Package mod
         run: python tools/package_mod.py --output dist/YomiNeural.zip
       - uses: actions/upload-artifact@v4
