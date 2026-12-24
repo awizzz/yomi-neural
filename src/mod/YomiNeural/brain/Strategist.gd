@@ -92,6 +92,7 @@ var _lines := {}
 var _line := []
 var _sharpened := {}
 var _plan_ahead := {}
+var _known_moves := {}
 # Kept from one turn to the next, for each side: the rest of the combo under way
 # and the last moves played.
 var _plans := {1: [], 2: []}
@@ -125,10 +126,12 @@ func release() -> void:
 
 # Returns {"name", "data", "extra", ...}, or an empty dictionary when the turn
 # went away in the meantime or the match cannot be simulated (see last_report).
-func decide(source_game, player_id: int, habits: Dictionary = {}):
+# `habits` and `known_moves` come from the OpponentModel.
+func decide(source_game, player_id: int, habits: Dictionary = {}, known_moves: Dictionary = {}):
 	my_id = player_id
 	their_id = 2 if player_id == 1 else 1
 	simulations = 0
+	_known_moves = known_moves
 	_aborted = false
 	_slice_started = OS.get_ticks_usec()
 	last_report = {}
@@ -149,13 +152,17 @@ func decide(source_game, player_id: int, habits: Dictionary = {}):
 
 	var me = sim.base.get_player(my_id)
 	var rival = sim.base.get_player(their_id)
+	judge.begin_turn(me, rival)
+	var usual_di = known_moves.get("di", [])
+	reflexes.rival_id = their_id
+	reflexes.rival_di = usual_di[0] if not usual_di.empty() else []
 	var my_strikes = builder.strikes(me, rival)
 	var their_strikes = builder.strikes(rival, me)
 	_rows = builder.options(
 		me, rival, my_strikes, their_strikes, _scaled(0.2, 12, 44), MY_DIRECTIONS
 	)
 	_answers = builder.options(
-		rival, me, their_strikes, my_strikes, _scaled(0.17, 10, 34), THEIR_DIRECTIONS
+		rival, me, their_strikes, my_strikes, _scaled(0.17, 10, 34), THEIR_DIRECTIONS, usual_di
 	)
 	_columns = []
 	_table = []
@@ -216,6 +223,13 @@ func _work_out_combo():
 	_columns = range(_answers.size())
 	_columns.sort_custom(self, "_by_weight")
 	_columns = _columns.slice(0, min(COMBO_COLUMNS, _columns.size()) - 1)
+	# The combo is planned against someone who takes it, even when a burst is the
+	# single most likely answer. That one is for the check that follows.
+	for column in _columns:
+		if _answers[column]["kind"] != "burst":
+			_columns.erase(column)
+			_columns.push_front(column)
+			break
 	var total = 0.0
 	for column in _columns:
 		total += _answers[column]["weight"]
@@ -322,7 +336,8 @@ func _weigh_answers(habits: Dictionary) -> void:
 	for answer in _answers:
 		var kind = answer["kind"]
 		seen[kind] = int(seen.get(kind, 0)) + 1
-		var weight = float(ANSWER_SHARES.get(kind, 0.02)) / seen[kind]
+		var weight = float(ANSWER_SHARES.get(kind, 0.02))
+		weight = weight * answer["chance"] if answer.has("chance") else weight / seen[kind]
 		if not habits.empty():
 			weight *= lerp(1.0, _habit(answer, habits) * 7.0, habit_weight)
 		answer["weight"] = weight
@@ -347,6 +362,11 @@ func _choose_columns(reference: int) -> void:
 		shares[answer["kind"]] = max(shares.get(answer["kind"], 0.0), answer["weight"])
 	# The answer every option has already met stays, whatever it does here.
 	var taken = {_answers[_columns[0]]["kind"]: 1}
+	for answer in _favourites():
+		if not answer in _columns:
+			var kind = _answers[answer]["kind"]
+			taken[kind] = int(taken.get(kind, 0)) + 1
+			_columns.append(answer)
 	for item in ranked:
 		var kind = _answers[item[1]]["kind"]
 		if not item[1] in _columns and int(taken.get(kind, 0)) < _quota(kind):
@@ -360,7 +380,38 @@ func _choose_columns(reference: int) -> void:
 		total += answer["weight"]
 	for column in _columns:
 		_answers[column]["weight"] /= total
+	_lean_on_memory()
 	_columns.sort_custom(self, "_by_weight")
+
+
+# What this opponent keeps doing is worth preparing for, even when it looks
+# harmless from here.
+func _favourites() -> Array:
+	var result = []
+	for name in _known_moves.get("favourites", []):
+		for answer in range(_answers.size()):
+			if _answers[answer]["name"] == name:
+				result.append(answer)
+				break
+	return result
+
+
+# Shifts the weights towards what they did so far in this kind of situation.
+func _lean_on_memory() -> void:
+	var trust = float(_known_moves.get("trust", 0.0))
+	var shares = _known_moves.get("shares", {})
+	var twins = {}
+	for column in _columns:
+		var name = _answers[column]["name"]
+		twins[name] = int(twins.get(name, 0)) + 1
+	var covered = 0.0
+	for name in twins:
+		covered += float(shares.get(name, 0.0))
+	for column in _columns:
+		var name = _answers[column]["name"]
+		var seen = float(shares.get(name, 0.0)) / twins[name]
+		var weight = _answers[column]["weight"]
+		_answers[column]["weight"] = lerp(weight, seen + (1.0 - covered) * weight, trust)
 
 
 func _by_weight(left: int, right: int) -> bool:

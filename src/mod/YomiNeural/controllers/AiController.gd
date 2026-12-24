@@ -173,7 +173,7 @@ func on_player_actionable(next_game, fighter) -> void:
 
 # Kept aside until the next turn: a human may lock in while the AI is still
 # thinking, and what they just picked must not influence it.
-func on_player_acted(next_game, actor, action, _data = null, _extra = null) -> void:
+func on_player_acted(next_game, actor, action, _data = null, extra = null) -> void:
 	if not _ensure_game(next_game):
 		return
 	var actor_id = _player_id(actor)
@@ -184,6 +184,9 @@ func on_player_acted(next_game, actor, action, _data = null, _extra = null) -> v
 		"action": str(action),
 		"free": not actor.busy_interrupt and not actor.current_state().is_hurt_state,
 		"distance": _fighter_distance(game.p1, game.p2),
+		"chose": not actor.busy_interrupt,
+		"situation": opponent_models[actor_id].situation(actor, actor.opponent),
+		"di": _di_when_hit(actor, extra),
 	})
 	if not _controls_player(actor_id):
 		strategist.frame_msec = IDLE_FRAME_MSEC
@@ -302,7 +305,9 @@ func _decide_for_player(player_id: String):
 	var habits = _opponent_prediction(player_id)
 	var decision = {}
 	if _policy_name() == "search":
-		decision = strategist.decide(game, PLAYER_IDS[player_id], habits)
+		decision = strategist.decide(
+			game, PLAYER_IDS[player_id], habits, _known_moves(player_id)
+		)
 		if decision is GDScriptFunctionState:
 			decision = yield(decision, "completed")
 		if not decision.empty():
@@ -420,13 +425,32 @@ func _read_opponents() -> void:
 		opponent_models[observer_id].observe(
 			seen["action"], "idle" if seen["free"] else "", seen["distance"]
 		)
+		if seen["chose"]:
+			opponent_models[observer_id].remember(seen["action"], seen["situation"])
+		if not seen["di"].empty():
+			opponent_models[observer_id].remember_di(seen["di"][0], seen["di"][1])
 	_unread_actions = []
+
+
+# Where someone being hit sends themselves, relative to the attacker.
+func _di_when_hit(actor, extra) -> Array:
+	if not actor.current_state().is_hurt_state or not (extra is Dictionary and extra.get("DI") is Dictionary):
+		return []
+	return [float(extra["DI"]["x"]) * actor.get_opponent_dir(), float(extra["DI"]["y"])]
 
 
 func _opponent_prediction(player_id: String) -> Dictionary:
 	if not opponent_models.has(player_id):
 		return {}
 	return opponent_models[player_id].probabilities(_fighter_distance(game.p1, game.p2))
+
+
+func _known_moves(player_id: String) -> Dictionary:
+	if not opponent_models.has(player_id):
+		return {}
+	var me = game.get_player(PLAYER_IDS[player_id])
+	var model = opponent_models[player_id]
+	return model.recall(model.situation(me.opponent, me))
 
 
 # ----------------------------------------------------------------- helpers ---

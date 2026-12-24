@@ -21,6 +21,17 @@ Version 0.0.14, 100 lines a turn for `strong`, 300 for `no-mercy`. The previous 
 
 These opponents are weak or predictable. The table shows the engine has no obvious hole, not how it does against a good player.
 
+### 0.0.17 against 0.0.16
+
+| | 0.0.17 | 0.0.16 |
+| --- | ---: | ---: |
+| Mirror and mixed matches won, 100 lines a turn | 8 | 5 |
+| Damage per hit landed in those matches | 177 | 152 |
+| Super bars spent per match | 6.3 | 3.0 |
+| Damage per combo, 30 openings from real matches, 300 lines a turn | 140 | 110 |
+
+Neither the wins nor the combo damage (+30, give or take 25) are beyond luck yet. In neutral, on 96 turns taken from real matches and played against what the human really did, the two versions come out even.
+
 ## Python core
 
 `tools/benchmark.py` and `tools/benchmark_profiles.py` time the reference policies on synthetic data. They say nothing about the game.

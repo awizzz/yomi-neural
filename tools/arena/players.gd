@@ -30,6 +30,9 @@ class SearchPlayer:
 	extends Reference
 	var strategist = Strategist.new()
 	var model = OpponentModel.new()
+	var where := ""
+	var chose := false
+	var hurt_towards := 0
 
 	func setup(kind: String, detail: String, arena, _settings, player_seed: int) -> void:
 		strategist.setup(arena)
@@ -42,10 +45,19 @@ class SearchPlayer:
 		strategist.mixer.rng.seed = player_seed
 
 	func decide(game, id: int, distance: float) -> Dictionary:
-		return strategist.decide(game, id, model.probabilities(distance))
+		var me = game.get_player(id)
+		where = model.situation(me.opponent, me)
+		chose = not me.opponent.busy_interrupt
+		var hurt = me.opponent.current_state().is_hurt_state
+		hurt_towards = me.opponent.get_opponent_dir() if hurt else 0
+		return strategist.decide(game, id, model.probabilities(distance), model.recall(where))
 
 	func saw(action: Dictionary, distance: float, was_free: bool) -> void:
 		model.observe(action["name"], "idle" if was_free else "", distance)
+		if chose:
+			model.remember(action["name"], where)
+		if hurt_towards != 0:
+			model.remember_di(action["extra"]["DI"]["x"] * hurt_towards, action["extra"]["DI"]["y"])
 
 	func release() -> void:
 		strategist.release()

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.17
+
+- remembers which way each opponent sends themselves when hit, plans combos for it, and longer ones;
+- super bars get spent: the fuller the gauge, the cheaper the next bar, and supers and Instant Cancel are part of combos;
+- expects real combos to hurt more than the ones it plays out in its head;
+- always prepares an answer to the opponent's two favourite moves;
+- fixed: combos were sometimes planned against a burst instead of someone taking the hit.
+
 ## 0.0.16
 
 - F8 during an online match unlocks the AI for that match only; resets on the next one.

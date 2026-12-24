@@ -4,13 +4,14 @@ extends Reference
 # keeps the positions that promise the most, plays the next hit from each of
 # those, and so on. Remembers the best line for every opening move.
 
-const WIDTH := 3
-const DEPTH := 7
+const DEPTH := 12
 const NEXT_HITS := 9
 const LONGEST_MOVE := 90
 
 # Opening move -> the best line found: {"score", "moves"}.
 var lines := {}
+# How many positions are taken further at every step.
+var width := 3
 
 
 # A coroutine, like everything that plays lines out. `openers` are the options
@@ -43,7 +44,7 @@ func search(brain, openers: Array, answer: Dictionary):
 	for _depth in range(DEPTH):
 		front.sort_custom(self, "_by_rank")
 		var found = []
-		for node in front.slice(0, min(WIDTH, front.size()) - 1) if not front.empty() else []:
+		for node in front.slice(0, min(width, front.size()) - 1) if not front.empty() else []:
 			_replay(brain, node, answer)
 			brain.sim.keep()
 			for move in node["next"]:
@@ -58,7 +59,7 @@ func search(brain, openers: Array, answer: Dictionary):
 					if not brain.resume():
 						return
 		# What did not make the cut gets another chance next to deeper lines.
-		front = found + front.slice(WIDTH, front.size() - 1) if front.size() > WIDTH else found
+		front = found + front.slice(width, front.size() - 1) if front.size() > width else found
 
 
 # Plays one more move from the position in `work`, up to the next choice.

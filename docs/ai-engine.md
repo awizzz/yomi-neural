@@ -26,7 +26,7 @@ Code: `src/mod/YomiNeural/brain/`.
 
 ## Combos
 
-When the rival cannot act, there is nothing to guess: what counts is how far the combo goes. `ComboFinder.gd` plays the next hit, sets the most promising positions aside, plays the next hit from each of them, and so on. The best lines are then checked against other DI and a burst.
+When the rival cannot act, there is nothing to guess: what counts is how far the combo goes. `ComboFinder.gd` plays the next hit, sets the most promising positions aside, plays the next hit from each of them, and so on. The line is planned for the DI this opponent uses most, then the best ones are checked against their other habits and a burst.
 
 The line is remembered: next turn, its next hit goes on the list with the rest attached.
 
@@ -34,11 +34,18 @@ What each hit leads to goes into `ComboBook.gd`, so the reflexes learn that a ja
 
 ## The score
 
-`Judge.gd` counts in hit points: health, meter, bursts, free cancels, frames until free, being cornered, being in hitstun. The playstyle changes how much damage taken weighs against damage dealt, and how much the AI wants to be close.
+`Judge.gd` counts in hit points: health, meter, bursts, free cancels, frames until free, being cornered, being in hitstun. The first super bar in reserve is worth 40, the ninth nothing, so a full gauge gets spent. Damage taken since the start of the turn counts 45% more and damage dealt 15% more, because instinct cuts combos short: over five recorded matches, that is how far real ones went beyond the simulated ones. The playstyle changes how much damage taken weighs against damage dealt, and how much the AI wants to be close.
 
 ## Reading the opponent
 
-`OpponentModel.gd` keeps smoothed counts of broad behaviours (attack, block, grab, movement, jump, burst, nothing) by distance and by what came before. It is reset every match and stores no names or Steam IDs.
+`OpponentModel.gd` keeps smoothed counts of broad behaviours (attack, block, grab, movement, jump, burst, nothing) by distance and by what came before. It also keeps:
+
+- where they send themselves when hit. Nearly half of the 69 DI inputs in those matches were no DI at all, and most players stuck to one or two directions;
+- their exact moves. The two favourites always get a column in the table, and what they did in the same kind of situation shifts the weights a little, more as the match goes on.
+
+Betting harder on exact moves was tried on 138 recorded turns: it guessed better and won no more health, so it stays light.
+
+The model is reset every match and stores no names or Steam IDs.
 
 What a human locks in while the AI is still thinking is set aside until the next turn. The AI never sees it.
 

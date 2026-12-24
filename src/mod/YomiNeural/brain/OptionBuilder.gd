@@ -12,6 +12,8 @@ const DI_WHEEL := [
 ]
 const STRIKE_GUESSES := [[0.0, 0.0], [-55.0, 7.0], [45.0, 12.0]]
 const VARIANTS_PER_MOVE := 2
+# From this many bars on, moves that only cost bars are worth a look.
+const PLENTY_OF_BARS := 4
 
 var catalog = null
 var settings = null
@@ -62,20 +64,26 @@ func strikes(fighter, rival) -> Array:
 
 
 # Every option, best guesses first. `own_strikes` and `dangers` come from
-# strikes() for each side.
+# strikes() for each side, `usual_di` from the OpponentModel when it is known
+# where this fighter likes to be sent.
 func options(
-	fighter, rival, own_strikes: Array, dangers: Array, limit: int, directions: int
+	fighter, rival, own_strikes: Array, dangers: Array, limit: int, directions: int, usual_di := []
 ) -> Array:
 	var list = []
 	var hurt = fighter.current_state().is_hurt_state
 	if hurt:
 		var towards = fighter.get_opponent_dir()
-		for index in range(min(directions, DI_WHEEL.size())):
+		var wheel = usual_di.duplicate()
+		if wheel.empty():
+			for index in range(min(directions, DI_WHEEL.size())):
+				wheel.append([DI_WHEEL[index][0] * 100, DI_WHEEL[index][1] * 100])
+		for index in range(wheel.size()):
 			var held = option(fighter, null, null, 60.0 - index, "di")
 			held["extra"]["DI"] = {
-				"x": int(round(DI_WHEEL[index][0] * towards * 100)),
-				"y": int(round(DI_WHEEL[index][1] * 100)),
+				"x": int(round(wheel[index][0] * towards)), "y": int(round(wheel[index][1])),
 			}
+			if wheel[index].size() > 2:
+				held["chance"] = wheel[index][2]
 			list.append(held)
 	else:
 		list.append(option(fighter, null, null, 26.0, "hold"))
@@ -140,6 +148,8 @@ func _add_strike(list: Array, fighter, strike: Dictionary, aim: Vector2) -> void
 			fighter, state, values[index], 40.0 + strike["value"] * 0.4 - index * 9.0, "strike"
 		)
 		added["throw"] = strike["info"]["throw"]
+		if "Burst" in state.state_name and fighter.current_state().is_hurt_state:
+			added["kind"] = "burst"
 		list.append(added)
 
 
@@ -158,7 +168,9 @@ func _add_other(list: Array, fighter, rival, state, dangers: Array, hurt: bool, 
 		prior = 30.0 if not dangers.empty() else 12.0
 		kind = "dodge"
 	elif state.type == CharacterState.ActionType.Super:
-		prior = 10.0
+		prior = 22.0 if fighter.supers_available >= PLENTY_OF_BARS else 10.0
+		if state.state_name == reflexes.CANCEL and rival.busy_interrupt:
+			prior = 36.0
 		kind = "super"
 	elif state.type == CharacterState.ActionType.Special:
 		prior = 14.0

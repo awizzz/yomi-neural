@@ -2,7 +2,9 @@ extends Reference
 
 # Puts a number on a simulated position, in hit points, from one side.
 
-const METER_POINT := 0.32
+# What the first super bar in reserve is worth, then the second, and so on. Nine
+# fit and the rest is lost, so a gauge that fills up is there to be spent.
+const BARS := [40.0, 30.0, 20.0, 12.0, 7.0, 4.0, 2.0, 1.0, 0.0]
 const BURST := 110.0
 const FEINT := 12.0
 const AIR_OPTION := 5.0
@@ -14,6 +16,11 @@ const CORNER_RANGE := 260.0
 const SADNESS := 0.5
 const KNOCKOUT := 5000.0
 const RANGE := 400.0
+# A simulation finishes combos by instinct. Real ones go further: over five
+# recorded matches players took half as much again out of the AI as it had
+# expected, and the AI a little more than it had planned.
+const TAKEN_BEYOND := 0.45
+const DEALT_BEYOND := 0.15
 
 # [weight of damage dealt, weight of damage taken, pull towards the rival]
 const PLAYSTYLES := {
@@ -24,10 +31,18 @@ const PLAYSTYLES := {
 }
 
 var _style = PLAYSTYLES["balanced"]
+var _my_hp := 0
+var _their_hp := 0
 
 
 func set_playstyle(name: String) -> void:
 	_style = PLAYSTYLES.get(name.strip_edges().to_lower(), PLAYSTYLES["balanced"])
+
+
+# Damage is counted from here on.
+func begin_turn(me, rival) -> void:
+	_my_hp = int(me.hp)
+	_their_hp = int(rival.hp)
 
 
 func score(me, rival) -> float:
@@ -40,6 +55,8 @@ func score(me, rival) -> float:
 		_side(me, rival, _style[1])
 		- _side(rival, me, _style[0])
 		- min(gap, RANGE) / RANGE * _style[2]
+		- max(0, _my_hp - me.hp) * TAKEN_BEYOND
+		+ max(0, _their_hp - rival.hp) * DEALT_BEYOND
 	)
 
 
@@ -50,7 +67,7 @@ func rival_damage(rival) -> float:
 # Everything that is good for `fighter`, whoever that is.
 func _side(fighter, other, hp_weight: float) -> float:
 	var total = float(fighter.hp) * hp_weight
-	total += float(fighter.super_meter + fighter.supers_available * fighter.MAX_SUPER_METER) * METER_POINT
+	total += reserve(fighter.supers_available + float(fighter.super_meter) / fighter.MAX_SUPER_METER)
 	total += min(1, fighter.bursts_available) * BURST
 	total += float(fighter.feints) * FEINT
 	total += float(fighter.air_movements_left) * AIR_OPTION
@@ -67,6 +84,20 @@ func _side(fighter, other, hp_weight: float) -> float:
 	if is_cornered and wall_behind < CORNER_RANGE:
 		total -= CORNER * (1.0 - wall_behind / CORNER_RANGE)
 	return total
+
+
+# Worth of a number of super bars, part of one included.
+func reserve(bars: float) -> float:
+	var total = 0.0
+	for index in range(BARS.size()):
+		total += BARS[index] * clamp(bars - index, 0.0, 1.0)
+	return total
+
+
+# What giving up `level` bars costs this fighter right now.
+func price(fighter, level: int) -> float:
+	var bars = float(fighter.supers_available)
+	return reserve(bars) - reserve(max(0.0, bars - level))
 
 
 func ticks_until_free(fighter) -> int:

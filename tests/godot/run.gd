@@ -50,6 +50,9 @@ func _init() -> void:
 		"first_contact_meets_the_target",
 		"a_homing_move_reaches_anyone",
 		"idle_turns_only_count_when_free",
+		"repeated_moves_are_remembered",
+		"the_way_people_fall_is_learnt",
+		"a_full_gauge_is_cheap_to_spend",
 		"profiles_get_stronger",
 		"old_configs_move_to_the_search",
 		"online_matches_are_refused",
@@ -195,6 +198,46 @@ func test_idle_turns_only_count_when_free() -> void:
 	for _index in range(6):
 		model.observe("Continue", "idle", 100.0)
 	check(model.probabilities()["other"] > 0.4, "a passive player should be noticed")
+
+
+func test_repeated_moves_are_remembered() -> void:
+	var model = make("ai/OpponentModel.gd")
+	check(model.recall("mid ground even")["favourites"].empty(), "nobody is known at first")
+	for _index in range(10):
+		model.remember("Sweep", "mid ground even")
+		model.remember("Fireball", "far ground even")
+	model.remember("Taunt", "far ground even")
+	var here = model.recall("mid ground even")
+	check(here["favourites"] == ["Fireball", "Sweep"] or here["favourites"] == ["Sweep", "Fireball"], "both habits")
+	check(to_json(here["shares"]) == to_json({"Sweep": 1.0}), "only what happened in this situation")
+	check(abs(here["trust"] - 0.25) < 0.001, "ten turns are worth a quarter")
+	check(model.recall("close air even")["trust"] == 0.0, "a new situation says nothing")
+
+
+func test_the_way_people_fall_is_learnt() -> void:
+	var model = make("ai/OpponentModel.gd")
+	var first = model.expected_di()
+	check(first[0][0] == 0 and first[0][1] == 0, "most people leave the wheel alone")
+	for _index in range(4):
+		model.remember_di(-8, 97)
+	var then = model.recall("mid ground even")["di"]
+	check(then[0][0] == 0 and then[0][1] == 100, "close to a known direction counts as that one")
+	model.remember_di(80, 60)
+	check(model.directions.size() == first.size() + 1, "a new direction is added")
+	var total = 0.0
+	for known in model.expected_di():
+		total += known[2]
+	check(abs(total - 1.0) < 0.001, "chances add up")
+	check(to_json(make("ai/OpponentModel.gd").expected_di()) == to_json(first), "a new opponent starts afresh")
+
+
+func test_a_full_gauge_is_cheap_to_spend() -> void:
+	var judge = make("brain/Judge.gd")
+	check(judge.reserve(0.0) == 0.0, "nothing in reserve")
+	check(judge.reserve(0.5) == 20.0, "part of a bar counts")
+	check(judge.reserve(9.0) - judge.reserve(8.0) < 1.0, "the ninth bar is worth nothing more")
+	check(judge.reserve(1.0) - judge.reserve(0.0) > 30.0, "the first one is")
+	check(judge.reserve(12.0) == judge.reserve(9.0), "no more than nine fit")
 
 
 func test_profiles_get_stronger() -> void:

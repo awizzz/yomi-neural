@@ -6,7 +6,6 @@ extends Reference
 # a blocked or whiffed attack would look free.
 
 const COMBO_REPEAT_COST := 18.0
-const SUPER_COST := 34.0
 const THROW_DAMAGE := 100.0
 const PROJECTILE_REACH := 130.0
 const PROMISE_WEIGHT := 0.8
@@ -15,9 +14,14 @@ const FASTEST_STRIKE := 5
 const OTHERS_KEPT := 3
 const LENIENCE := 24.0
 const DOUBT_COST := 25.0
+# Costs a bar and lets a hit be followed by anything.
+const CANCEL := "InstantCancel"
 
 # After respond(): the strikes that came close to being chosen, ready to play.
 var other_strikes := []
+# Where the rival is expected to send themselves when hit: their id, then [x, y].
+var rival_id := 0
+var rival_di := []
 
 var catalog = null
 var settings = null
@@ -65,8 +69,11 @@ func hold(fighter) -> Dictionary:
 
 # Nudges away from the attacker by default: it is what shortens most combos.
 func plain_extra(fighter) -> Dictionary:
+	var di = [-100, 0]
+	if fighter.id == rival_id and not rival_di.empty():
+		di = rival_di
 	return {
-		"DI": {"x": -100 * fighter.get_opponent_dir(), "y": 0},
+		"DI": {"x": int(di[0] * fighter.get_opponent_dir()), "y": int(di[1])},
 		"reverse": false,
 		"feint": false,
 		"prediction": -1,
@@ -127,6 +134,9 @@ func next_hits(fighter, count: int) -> Array:
 	var approach = chase(fighter, target, deadline)
 	if not approach.empty():
 		hits.append(approach)
+	for state in catalog.legal_states(fighter):
+		if state.state_name == CANCEL:
+			hits.append({"name": CANCEL, "data": null, "extra": plain_extra(fighter)})
 	return hits
 
 
@@ -178,9 +188,15 @@ func strike_value(fighter, state, info: Dictionary, contact: Array) -> float:
 		value = max(value, THROW_DAMAGE)
 	value = max(value, 12.0)
 	value -= float(contact[0]) * 0.8
-	value -= float(state.super_level_) * SUPER_COST
+	value -= judge.price(fighter, bars_used(state))
 	value -= float(fighter.combo_moves_used.get(state.state_name, 0)) * COMBO_REPEAT_COST
 	return value + combos.promise(fighter, state.state_name) * PROMISE_WEIGHT
+
+
+# The game keeps the cost of a move in one of two places.
+func bars_used(state) -> int:
+	var own = state.get("super_level")
+	return int(max(state.super_level_, own if own != null else 0))
 
 
 func aim_at(fighter, rival) -> Vector2:
