@@ -6,7 +6,8 @@ extends Node
 signal status_changed(snapshot)
 
 const PLAYER_IDS := {"p1": 1, "p2": 2}
-const OPEN_TURN_PATIENCE := 90
+# After this long, the overlay says who is being waited for.
+const RIVAL_IS_SLOW_MSEC := 800
 # Milliseconds per frame the AI may think. Less while a human is still choosing,
 # so the menus stay smooth.
 const SHARED_FRAME_MSEC := 10.0
@@ -276,19 +277,29 @@ func _think() -> void:
 
 
 # YOMI offers the turn to one fighter per physics frame and opens the panels
-# later still. Thinking before both are done would see half a turn.
+# later still. Thinking before both are done would see half a turn. Online, the
+# panels stay shut until the other player's game has shown the whole turn too,
+# which can take seconds: there is no giving up before the turn is over.
 func _wait_for_open_turn():
-	for _frame in range(OPEN_TURN_PATIENCE):
-		if not ai_enabled or not _game_is_alive():
+	var started = OS.get_ticks_msec()
+	while ai_enabled and _game_is_alive() and not _turn_requested:
+		var tick = int(game.current_tick)
+		if _has_decided(tick):
 			return false
-		if (
-			bool(game.p1_turn)
-			and bool(game.p2_turn)
-			and not _players_to_move(int(game.current_tick)).empty()
-		):
-			return true
+		if bool(game.p1_turn) and bool(game.p2_turn):
+			if not _players_to_move(tick).empty():
+				return true
+			if OS.get_ticks_msec() - started > RIVAL_IS_SLOW_MSEC:
+				_publish({"state": "waiting_for_rival", "reason": "offline/local"})
 		yield(get_tree(), "idle_frame")
 	return false
+
+
+func _has_decided(tick: int) -> bool:
+	for player_id in PLAYER_IDS:
+		if _controls_player(player_id) and int(_decided_tick[player_id]) != tick:
+			return false
+	return true
 
 
 func _players_to_move(tick: int) -> Array:

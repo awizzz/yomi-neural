@@ -9,6 +9,7 @@ const STATE_TEXT := {
 	"attached": "On",
 	"paused": "Paused, F8 for the panel",
 	"thinking": "Thinking",
+	"waiting_for_rival": "Waiting for the other player's game",
 	"locked_in": "Locked in, your turn",
 	"decision_applied": "Move chosen",
 	"blocked": "Off (F8 to override)",

@@ -38,6 +38,20 @@ class FakeFighter:
 		return self
 
 
+class FakeMatch:
+	extends Reference
+	var p1_turn := true
+	var p2_turn := true
+	var current_tick := 30
+
+
+class FakePanel:
+	extends Reference
+	var active := false
+	func find_for_player(_tree, _player_id: String):
+		return self
+
+
 func _init() -> void:
 	for name in [
 		"scripts_compile",
@@ -56,6 +70,7 @@ func _init() -> void:
 		"profiles_get_stronger",
 		"old_configs_move_to_the_search",
 		"online_matches_are_refused",
+		"a_slow_rival_is_waited_for",
 	]:
 		current = name
 		call("test_" + name)
@@ -306,3 +321,37 @@ func test_online_matches_are_refused() -> void:
 	check(not gate.evaluate(null, game)["allowed"], "no scene tree, no control")
 	network.free()
 	lobby.free()
+
+
+func test_a_slow_rival_is_waited_for() -> void:
+	var controller = make("controllers/AiController.gd")
+	root.add_child(controller)
+	var panel = FakePanel.new()
+	controller.action_enumerator = panel
+	controller.game = FakeMatch.new()
+	controller.ai_enabled = true
+	var opened = []
+	var waiting = controller._wait_for_open_turn()
+	waiting.connect("completed", self, "_note", [opened])
+	for _frame in range(3000):
+		emit_signal("idle_frame")
+	check(opened.empty(), "still waiting while the panel is shut")
+	panel.active = true
+	emit_signal("idle_frame")
+	check(opened == [true], "plays as soon as it opens")
+
+	controller._decided_tick["p1"] = 30
+	check(controller._wait_for_open_turn() == false, "nothing left to do this turn")
+	controller._decided_tick["p1"] = -1
+	panel.active = false
+	opened.clear()
+	waiting = controller._wait_for_open_turn()
+	waiting.connect("completed", self, "_note", [opened])
+	controller.ai_enabled = false
+	emit_signal("idle_frame")
+	check(opened == [false], "pausing ends the wait")
+	controller.free()
+
+
+func _note(value, list: Array) -> void:
+	list.append(value)

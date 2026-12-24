@@ -57,7 +57,7 @@ func _ready() -> void:
 	config_panel.connect("start_requested", self, "_on_start_requested")
 	config_panel.connect("pause_requested", self, "_on_pause_requested")
 	config_panel.connect("override_requested", self, "_on_override_requested")
-	print("YOMI Neural 0.0.17 loaded; native GameHooks runtime active; network control disabled")
+	print("YOMI Neural 0.0.18 loaded; native GameHooks runtime active; network control disabled")
 
 
 func yomi_neural_game_started(game_node, match_data: Dictionary) -> void:

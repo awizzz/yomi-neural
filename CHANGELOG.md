@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.0.18
+
+- fixed: online, the AI skipped its turn when the other player's game took more than 90 frames to show the previous one. It now waits for as long as it takes, and the overlay says so.
+
 ## 0.0.17
 
 - remembers which way each opponent sends themselves when hit, plans combos for it, and longer ones;
