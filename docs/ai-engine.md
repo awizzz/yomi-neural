@@ -24,6 +24,17 @@ Code: `src/mod/YomiNeural/brain/`.
 3. **Refine.** Look for a counter to the favourite among the answers left out, compare the follow-ups of the leading options one by one, try the favourite with and without a free cancel. Again if the favourite changed.
 4. **Pick.** The answers are weighted 60% by what this opponent tends to do, 40% by what they should do against us (regret matching). Options within a few hit points of the best are drawn at random.
 
+Against someone in the middle of a move there is less to guess: they can only finish it or cancel it. In seven recorded matches they cancelled 5 times out of 41. A cancel starts from that weight, then follows what this opponent does.
+
+## Attacks that do not start where the fighter stands
+
+Moves are normally measured from the attacker's position. Two of the Cowboy's are not that simple, and both are handled in `MoveCatalog.gd`, `MoveAtlas.gd` and `OptionBuilder.gd`:
+
+- he can return to the image he left and strike from there in the same turn, so his moves are listed from both spots;
+- his bullets go wherever they are pointed and bounce off the floor. Each shot is tried straight and off the floor: the second one lands later and catches a roll.
+
+Not covered: striking backwards on purpose, which came up 5 times among the hits of those matches that the AI had not listed.
+
 ## Combos
 
 When the rival cannot act, there is nothing to guess: what counts is how far the combo goes. `ComboFinder.gd` plays the next hit, sets the most promising positions aside, plays the next hit from each of them, and so on. The line is planned for the DI this opponent uses most, then the best ones are checked against their other habits and a burst.

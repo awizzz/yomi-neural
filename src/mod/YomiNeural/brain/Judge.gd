@@ -8,6 +8,9 @@ const BARS := [40.0, 30.0, 20.0, 12.0, 7.0, 4.0, 2.0, 1.0, 0.0]
 const BURST := 110.0
 const FEINT := 12.0
 const AIR_OPTION := 5.0
+# Having somewhere else to strike from. In the match this comes from, 14 images
+# brought in 9 hits and 398 hit points.
+const IMAGE := 25.0
 const TEMPO_PER_TICK := 2.2
 const TEMPO_CAP := 18.0
 const HURT := 55.0
@@ -70,6 +73,8 @@ func _side(fighter, other, hp_weight: float) -> float:
 	total += reserve(fighter.supers_available + float(fighter.super_meter) / fighter.MAX_SUPER_METER)
 	total += min(1, fighter.bursts_available) * BURST
 	total += float(fighter.feints) * FEINT
+	if fighter.get("after_image_object") != null:
+		total += IMAGE
 	total += float(fighter.air_movements_left) * AIR_OPTION
 	total -= float(max(0, fighter.penalty)) * SADNESS
 

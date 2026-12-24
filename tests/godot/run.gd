@@ -38,6 +38,24 @@ class FakeFighter:
 		return self
 
 
+class FakeImage:
+	extends Reference
+	var disabled := false
+	var pos := {"x": 240, "y": -60}
+	func get_pos() -> Dictionary:
+		return pos
+
+
+class FakeCowboy:
+	extends FakeFighter
+	var after_image_object = "image"
+	var image = FakeImage.new()
+	var busy_interrupt := false
+	var air_movements_left := 1
+	func obj_from_name(_name):
+		return image
+
+
 class FakeMatch:
 	extends Reference
 	var p1_turn := true
@@ -62,10 +80,13 @@ func _init() -> void:
 		"combo_book_learns_what_follows_a_hit",
 		"combo_book_ignores_a_new_opening",
 		"first_contact_meets_the_target",
+		"shots_reach_whoever_they_are_pointed_at",
+		"the_cowboy_can_strike_from_his_image",
 		"a_homing_move_reaches_anyone",
 		"idle_turns_only_count_when_free",
 		"repeated_moves_are_remembered",
 		"the_way_people_fall_is_learnt",
+		"cancels_are_expected_from_those_who_cancel",
 		"a_full_gauge_is_cheap_to_spend",
 		"profiles_get_stronger",
 		"old_configs_move_to_the_search",
@@ -246,6 +267,15 @@ func test_the_way_people_fall_is_learnt() -> void:
 	check(to_json(make("ai/OpponentModel.gd").expected_di()) == to_json(first), "a new opponent starts afresh")
 
 
+func test_cancels_are_expected_from_those_who_cancel() -> void:
+	var model = make("ai/OpponentModel.gd")
+	check(model.recall("")["cancel"] == 0.125, "most people finish their moves")
+	for _index in range(8):
+		model.remember_cancel(true)
+	check(model.recall("")["cancel"] > 0.5, "until they show otherwise")
+	check(make("ai/OpponentModel.gd").recall("")["cancel"] == 0.125, "a new opponent starts afresh")
+
+
 func test_a_full_gauge_is_cheap_to_spend() -> void:
 	var judge = make("brain/Judge.gd")
 	check(judge.reserve(0.0) == 0.0, "nothing in reserve")
@@ -355,3 +385,34 @@ func test_a_slow_rival_is_waited_for() -> void:
 
 func _note(value, list: Array) -> void:
 	list.append(value)
+
+
+func test_shots_reach_whoever_they_are_pointed_at() -> void:
+	var atlas = make("brain/MoveAtlas.gd")
+	# tick, left, right, top, bottom, damage, throw, vs airborne, vs grounded, otg, low
+	var shot = {"bounces": true, "boxes": [
+		[4, 20, 40, -35, -25, 120, false, true, true, false, false],
+		[6, 100, 130, -35, -25, 120, false, true, true, false, false],
+	]}
+	var above = {
+		"x": 60.0, "y": -120.0, "floor": 0.0, "vx": 0.0, "vy": 0.0, "gravity": 0.0,
+		"half_width": 10.0, "half_height": 15.0, "airborne": true, "otg": false, "hitlag": 0,
+	}
+	check(atlas.first_contact(shot, above)[0] == 6, "a gun can be aimed upwards")
+	shot["bounces"] = false
+	check(atlas.first_contact(shot, above).empty(), "other moves only go where they go")
+
+
+func test_the_cowboy_can_strike_from_his_image() -> void:
+	var catalog = make("core/MoveCatalog.gd")
+	var cowboy = FakeCowboy.new()
+	cowboy.opponent = FakeFighter.new()
+	check(catalog.spots(FakeFighter.new()).size() == 1, "nobody else has an image")
+	var image = catalog.image_of(cowboy)
+	check(image["pos"].x == 240 and image["airborne"], "he can act from where it stands")
+	check(image["extra"]["shift"], "going there takes a switch")
+	cowboy.opponent.combo_count = 2
+	check(catalog.image_of(cowboy).empty(), "not while being hit")
+	cowboy.opponent.combo_count = 0
+	cowboy.image.disabled = true
+	check(catalog.image_of(cowboy).empty(), "not once it is gone")

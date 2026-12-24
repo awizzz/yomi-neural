@@ -31,8 +31,15 @@ func setup(next_catalog, next_settings, next_atlas, next_reflexes) -> void:
 # Moves that could touch the rival, most promising first.
 func strikes(fighter, rival) -> Array:
 	var found = []
-	var target = atlas.describe_target(fighter, rival)
-	for state in catalog.legal_states(fighter):
+	for spot in catalog.spots(fighter):
+		_find_strikes(found, fighter, rival, spot)
+	found.sort_custom(self, "_by_value")
+	return found
+
+
+func _find_strikes(found: Array, fighter, rival, spot: Dictionary) -> void:
+	var target = atlas.describe_target(fighter, rival, 0, spot)
+	for state in catalog.legal_states(fighter, spot):
 		var info = atlas.entry(fighter, state.state_name)
 		if not atlas.can_hit(info):
 			continue
@@ -58,9 +65,7 @@ func strikes(fighter, rival) -> Array:
 				best = 6.0
 			else:
 				continue
-		found.append({"state": state, "info": info, "contact": contact, "value": best})
-	found.sort_custom(self, "_by_value")
-	return found
+		found.append({"state": state, "info": info, "contact": contact, "value": best, "spot": spot})
 
 
 # Every option, best guesses first. `own_strikes` and `dangers` come from
@@ -91,8 +96,13 @@ func options(
 	var aim = reflexes.aim_at(fighter, rival)
 	var known = {}
 	for strike in own_strikes:
-		known[strike["state"].state_name] = true
-		_add_strike(list, fighter, strike, aim)
+		if strike["spot"].empty():
+			known[strike["state"].state_name] = true
+			_add_strike(list, fighter, strike, aim)
+		else:
+			_add_strike_from_image(list, fighter, rival, strike)
+		if strike["info"].get("bounces", false):
+			_add_ricochet(list, fighter, rival, strike)
 	for state in catalog.legal_states(fighter):
 		if known.has(state.state_name):
 			continue
@@ -114,6 +124,8 @@ func option(fighter, state, data, prior: float, kind: String) -> Dictionary:
 		"prior": prior,
 		"kind": kind,
 		"state": state,
+		# Another way to use a move that may already be listed.
+		"way": "",
 	}
 
 
@@ -151,6 +163,35 @@ func _add_strike(list: Array, fighter, strike: Dictionary, aim: Vector2) -> void
 		if "Burst" in state.state_name and fighter.current_state().is_hurt_state:
 			added["kind"] = "burst"
 		list.append(added)
+
+
+func _add_strike_from_image(list: Array, fighter, rival, strike: Dictionary) -> void:
+	var state = strike["state"]
+	var spot = strike["spot"]
+	var added = option(fighter, state, settings.aimed_value(
+		fighter, state, reflexes.aim_at(fighter, rival, spot), reflexes.facing_from(fighter, spot)
+	), 40.0 + strike["value"] * 0.4, "strike")
+	for key in spot["extra"]:
+		added["extra"][key] = spot["extra"][key]
+	added["throw"] = strike["info"]["throw"]
+	added["way"] = "image"
+	list.append(added)
+
+
+func _add_ricochet(list: Array, fighter, rival, strike: Dictionary) -> void:
+	var state = strike["state"]
+	var spot = strike["spot"]
+	var added = option(fighter, state, settings.aimed_value(
+		fighter, state, reflexes.aim_off_the_floor(fighter, rival, spot), reflexes.facing_from(fighter, spot)
+	), 36.0 + strike["value"] * 0.4, "strike")
+	for key in spot.get("extra", {}):
+		added["extra"][key] = spot["extra"][key]
+	# Bullets lean towards the DI of the shooter when they bounce.
+	var straight = reflexes.aim_at(fighter, rival, spot) * 100.0
+	added["extra"]["DI"] = {"x": int(straight.x), "y": int(straight.y)}
+	added["throw"] = false
+	added["way"] = "bounce" if spot.empty() else "image bounce"
+	list.append(added)
 
 
 func _add_other(list: Array, fighter, rival, state, dangers: Array, hurt: bool, aim: Vector2) -> void:
@@ -230,7 +271,7 @@ func _rank(list: Array, limit: int) -> Array:
 	var spare = []
 	var per_name = {}
 	for candidate in list:
-		var name = candidate["name"]
+		var name = candidate["name"] + candidate["way"]
 		var count = int(per_name.get(name, 0))
 		if kept.size() < limit and (count < VARIANTS_PER_MOVE or candidate["kind"] == "di"):
 			per_name[name] = count + 1

@@ -81,11 +81,11 @@ func options(fighter, state, aims: Array = []) -> Array:
 
 
 # One value, with every direction pointed along `aim`.
-func aimed_value(fighter, state, aim: Vector2):
+func aimed_value(fighter, state, aim: Vector2, facing: int = 0):
 	var panel = _panel(fighter, state)
 	if panel == null:
 		return null
-	_refresh_panel(panel, fighter)
+	_refresh_panel(panel, fighter, facing)
 	for control in panel.get_children():
 		if control.has_method("get_limit_center"):
 			_set_control(control, aim)
@@ -221,9 +221,9 @@ func _panel(fighter, state):
 	return panel
 
 
-func _refresh_panel(panel, fighter) -> void:
+func _refresh_panel(panel, fighter, facing: int = 0) -> void:
 	panel.fighter = fighter
-	panel.set_facing(fighter.get_facing_int())
+	panel.set_facing(facing if facing != 0 else fighter.get_facing_int())
 	panel.fighter_update()
 
 

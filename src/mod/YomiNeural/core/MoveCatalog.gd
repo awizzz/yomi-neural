@@ -8,7 +8,9 @@ const CONTINUE := "Continue"
 
 
 # Every state the fighter could pick, without "Continue".
-func legal_states(fighter) -> Array:
+# `spot` is where the fighter acts from: nothing for where they stand, or what
+# image_of() returned.
+func legal_states(fighter, spot: Dictionary = {}) -> Array:
 	var result = []
 	if fighter == null or not is_instance_valid(fighter):
 		return result
@@ -32,6 +34,11 @@ func legal_states(fighter) -> Array:
 
 	var exceptions = current.hit_cancel_exceptions if hit_cancel else current.interrupt_exceptions
 	for category in _cancel_categories(fighter, current, busy, turbo, hit_cancel):
+		if not spot.empty():
+			category = (
+				category.replace("Grounded", "Aerial") if spot["airborne"]
+				else category.replace("Aerial", "Grounded")
+			)
 		if not fighter.action_cancels.has(category):
 			continue
 		for option in fighter.action_cancels[category]:
@@ -51,11 +58,44 @@ func legal_states(fighter) -> Array:
 				continue
 			if not option.allowed_in_stance():
 				continue
-			if not option.is_usable_with_grounded_check(false, false):
+			var flying = not spot.empty() and spot["airborne"]
+			var landed = not spot.empty() and not spot["airborne"]
+			if not option.is_usable_with_grounded_check(flying, landed):
+				continue
+			if not spot.empty() and option.type == CharacterState.ActionType.Defense:
 				continue
 			seen[name] = true
 			result.append(option)
 	return result
+
+
+# The Cowboy can leave an image of himself behind, then go back to it and attack
+# from there in the same turn. Returns that second spot with the switches that
+# take him there, or nothing.
+func image_of(fighter) -> Dictionary:
+	var name = fighter.get("after_image_object")
+	if name == null or fighter.busy_interrupt or fighter.opponent.combo_count > 0:
+		return {}
+	var image = fighter.obj_from_name(name)
+	if image == null or not is_instance_valid(image) or image.disabled:
+		return {}
+	if fighter.current_state().get("disable_aerial_movement"):
+		return {}
+	if not fighter.is_grounded() and fighter.air_movements_left <= 0:
+		return {}
+	var pos = image.get_pos()
+	var airborne = pos.y < 0
+	return {
+		"pos": pos,
+		"airborne": airborne,
+		"extra": {"shift": true, "input_aerial": airborne, "input_grounded": not airborne},
+	}
+
+
+# Where this fighter can act from this turn.
+func spots(fighter) -> Array:
+	var image = image_of(fighter)
+	return [{}] if image.empty() else [{}, image]
 
 
 func _cancel_categories(fighter, current, busy: bool, turbo: bool, hit_cancel: bool) -> Array:

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.19
+
+- the Cowboy's image: attacks launched from it are expected, and used when the AI plays him;
+- the gun: shots are aimed at any angle and off the floor, which beats a roll;
+- fixed: against someone in the middle of a move, the AI gave a cancel about even odds. People finish the move nine times out of ten.
+
 ## 0.0.18
 
 - fixed: online, the AI skipped its turn when the other player's game took more than 90 frames to show the previous one. It now waits for as long as it takes, and the overlay says so.

@@ -3,7 +3,7 @@
   "friendly_name": "YOMI Neural",
   "description": "Local CPU opponent that plays its options out in a hidden copy of the match before choosing.",
   "author": "awizzz",
-  "version": "0.0.18",
+  "version": "0.0.19",
   "link": "",
   "id": "YomiNeural",
   "client_side": true,

@@ -32,6 +32,14 @@ These opponents are weak or predictable. The table shows the engine has no obvio
 
 Neither the wins nor the combo damage (+30, give or take 25) are beyond luck yet. In neutral, on 96 turns taken from real matches and played against what the human really did, the two versions come out even.
 
+### 0.0.19 against 0.0.18
+
+Seven recorded matches, replayed: of the 68 times the AI was hit outside a combo, how often had it listed that move in a way that connects? 60 before, 63 after. The three gained all come from the one opponent who used the Cowboy's image and ricochets, where it goes from 4 of 8 to 7 of 8.
+
+When the human was in the middle of a move (31 turns), its picks are worth 8 hit points a turn more, give or take 6. Five matches against 0.0.18 at 80 lines a turn: 4 won.
+
+Pricing bursts higher so they are saved for long combos was tried on 49 real turns and dropped: above the current price the AI hardly bursts at all, and its bursts save 32 hit points each on average.
+
 ## Python core
 
 `tools/benchmark.py` and `tools/benchmark_profiles.py` time the reference policies on synthetic data. They say nothing about the game.

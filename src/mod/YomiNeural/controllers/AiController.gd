@@ -433,6 +433,8 @@ func _forget_opponents() -> void:
 func _read_opponents() -> void:
 	for seen in _unread_actions:
 		var observer_id = "p2" if seen["actor"] == "p1" else "p1"
+		if strategist.rival_could_cancel and strategist.my_id == PLAYER_IDS[observer_id] and not seen["chose"]:
+			opponent_models[observer_id].remember_cancel(seen["action"] != "Continue")
 		opponent_models[observer_id].observe(
 			seen["action"], "idle" if seen["free"] else "", seen["distance"]
 		)

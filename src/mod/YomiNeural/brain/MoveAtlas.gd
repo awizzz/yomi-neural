@@ -62,6 +62,7 @@ func measure(sim, id: int, state_name: String, settings) -> void:
 		"damage": 0,
 		"throw": false,
 		"projectile": false,
+		"bounces": false,
 		"free_at": RECORD_TICKS,
 		"path_x": [0],
 		"path_y": [0],
@@ -84,6 +85,9 @@ func measure(sim, id: int, state_name: String, settings) -> void:
 		for object in sim.work.active_objects:
 			if is_instance_valid(object) and not object.disabled and object.id == id:
 				_collect(info, tick, object.get_active_hitboxes(), start, facing, true)
+				# Bullets: they go where they are pointed and come back off the floor.
+				if object.get("NEW_BULLET"):
+					info["bounces"] = true
 		var here = me.get_pos()
 		info["path_x"].append((here.x - start.x) * facing)
 		info["path_y"].append(here.y - start.y)
@@ -182,6 +186,8 @@ func first_contact(info: Dictionary, target: Dictionary, from_tick: int = 0) -> 
 		if homing <= from_tick:
 			return []
 		return [homing - from_tick, info["damage"], info["throw"], false]
+	if info.get("bounces", false):
+		target = _down_the_barrel(info, target)
 	var shift_x = 0
 	var shift_y = 0
 	if from_tick > 0 and info.has("path_x"):
@@ -207,6 +213,21 @@ func first_contact(info: Dictionary, target: Dictionary, from_tick: int = 0) -> 
 		):
 			return [wait, box[5], box[6], box[10]]
 	return []
+
+
+# A shot was measured straight ahead but can be fired at any angle: what counts
+# is how far away the target is.
+func _down_the_barrel(info: Dictionary, target: Dictionary) -> Dictionary:
+	if info["boxes"].empty():
+		return target
+	var muzzle = (info["boxes"][0][3] + info["boxes"][0][4]) / 2.0
+	var ahead = target.duplicate()
+	ahead["x"] = Vector2(target["x"], target["y"] - muzzle).length()
+	ahead["y"] = muzzle
+	ahead["floor"] = muzzle
+	ahead["vy"] = 0.0
+	ahead["gravity"] = 0.0
+	return ahead
 
 
 # Where the target will be, if nothing else happens to it.
@@ -253,9 +274,10 @@ func current_entry(fighter) -> Dictionary:
 
 
 # The rival as an attacker sees it: relative position with the attacker facing
-# right. Pass the real facing for a move that is already under way.
-func describe_target(attacker, rival, facing: int = 0) -> Dictionary:
-	var mine = attacker.get_pos()
+# right. Pass the real facing for a move that is already under way, and `spot`
+# when they attack from somewhere else than where they stand.
+func describe_target(attacker, rival, facing: int = 0, spot: Dictionary = {}) -> Dictionary:
+	var mine = spot["pos"] if not spot.empty() else attacker.get_pos()
 	var theirs = rival.get_pos()
 	if facing == 0:
 		facing = 1 if theirs.x >= mine.x else -1

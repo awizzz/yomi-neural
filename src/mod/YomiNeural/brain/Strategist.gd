@@ -74,6 +74,8 @@ var drop_rate := 0.0
 var habit_weight := 0.5
 
 var last_report := {}
+# Whether the rival was in the middle of a move and could have cancelled it.
+var rival_could_cancel := false
 
 var my_id := 1
 var their_id := 2
@@ -164,6 +166,7 @@ func decide(source_game, player_id: int, habits: Dictionary = {}, known_moves: D
 	_answers = builder.options(
 		rival, me, their_strikes, my_strikes, _scaled(0.17, 10, 34), THEIR_DIRECTIONS, usual_di
 	)
+	rival_could_cancel = _rival_is_mid_move() and _answers.size() > 1
 	_columns = []
 	_table = []
 	_lines = {}
@@ -346,6 +349,9 @@ func _weigh_answers(habits: Dictionary) -> void:
 # Keeps the answers worth preparing for: per kind, the ones that hurt the
 # `reference` row most. A player who sees a strong answer goes for it more often.
 func _choose_columns(reference: int) -> void:
+	if _rival_is_mid_move():
+		_expect_them_to_finish()
+		return
 	var cells = _table[reference]
 	# Whatever turns out to connect counts as an attack, even if it did not look
 	# like one from here.
@@ -381,6 +387,26 @@ func _choose_columns(reference: int) -> void:
 	for column in _columns:
 		_answers[column]["weight"] /= total
 	_lean_on_memory()
+	_columns.sort_custom(self, "_by_weight")
+
+
+func _rival_is_mid_move() -> bool:
+	var rival = sim.base.get_player(their_id)
+	return rival.busy_interrupt and not rival.current_state().is_hurt_state
+
+
+# In the middle of a move the only choice left is to cancel it, which people
+# seldom do whatever it would win them.
+func _expect_them_to_finish() -> void:
+	var held = _passive(_answers)
+	var share = float(_known_moves.get("cancel", 0.125))
+	_columns = range(_answers.size())
+	for answer in _columns:
+		_answers[answer]["weight"] = (
+			1.0 if _answers.size() == 1
+			else 1.0 - share if answer == held
+			else share / (_answers.size() - 1)
+		)
 	_columns.sort_custom(self, "_by_weight")
 
 
@@ -747,10 +773,19 @@ func let_it_settle(me, rival, my_trail := [], their_trail := [], script := []) -
 func is_legal(fighter, action: Dictionary) -> bool:
 	if action["name"] == "Continue":
 		return true
-	for state in catalog.legal_states(fighter):
+	var spot = {}
+	if is_from_image(action):
+		spot = catalog.image_of(fighter)
+		if spot.empty():
+			return false
+	for state in catalog.legal_states(fighter, spot):
 		if state.state_name == action["name"]:
 			return true
 	return false
+
+
+func is_from_image(action: Dictionary) -> bool:
+	return action.get("extra") is Dictionary and bool(action["extra"].get("shift", false))
 
 
 # A combo worked out last turn is worth finishing: its next hit goes on the
@@ -763,12 +798,19 @@ func _recall_plan(me, rival) -> void:
 	var next = plan[0]
 	var line = plan.slice(1, plan.size() - 1) if plan.size() > 1 else []
 	for row in _rows:
-		if row["name"] == next["name"] and to_json(row["data"]) == to_json(next["data"]):
+		if (
+			row["name"] == next["name"]
+			and to_json(row["data"]) == to_json(next["data"])
+			and is_from_image(row) == is_from_image(next)
+		):
 			row["line"] = line
 			return
 	var state = me.state_machine.get_state(next["name"]) if next["name"] != "Continue" else null
 	var recalled = builder.option(me, state, next["data"], 40.0, "strike")
 	recalled["line"] = line
+	if is_from_image(next):
+		for key in catalog.image_of(me)["extra"]:
+			recalled["extra"][key] = next["extra"][key]
 	_rows.append(recalled)
 	_table.append({})
 

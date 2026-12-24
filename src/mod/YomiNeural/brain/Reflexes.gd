@@ -83,23 +83,26 @@ func plain_extra(fighter) -> Dictionary:
 # The most rewarding move that connects before the rival can act again.
 func best_strike(fighter, target: Dictionary, deadline: int) -> Dictionary:
 	var found = []
-	for state in catalog.legal_states(fighter):
-		var info = atlas.entry(fighter, state.state_name)
-		if not atlas.can_hit(info):
-			continue
-		var contact = atlas.first_contact(info, target)
-		if contact.empty() or contact[0] > deadline:
-			continue
-		var value = strike_value(fighter, state, info, contact)
-		if value > 0.0:
-			found.append([value, state, contact[0]])
+	for spot in catalog.spots(fighter):
+		var seen = target
+		if not spot.empty():
+			seen = atlas.describe_target(fighter, fighter.opponent, 0, spot)
+		for state in catalog.legal_states(fighter, spot):
+			var info = atlas.entry(fighter, state.state_name)
+			if not atlas.can_hit(info):
+				continue
+			var contact = atlas.first_contact(info, seen)
+			if contact.empty() or contact[0] > deadline:
+				continue
+			var value = strike_value(fighter, state, info, contact)
+			if value > 0.0:
+				found.append([value, state, contact[0], spot])
 	if found.empty():
 		return {}
 	found.sort_custom(self, "_by_first")
-	var aim = aim_at(fighter, fighter.opponent)
 	for item in found.slice(1, min(OTHERS_KEPT, found.size() - 1)) if found.size() > 1 else []:
-		other_strikes.append(_strike(fighter, item, aim))
-	return _strike(fighter, found[0], aim)
+		other_strikes.append(_strike(fighter, item))
+	return _strike(fighter, found[0])
 
 
 # What could come next against a rival who cannot act: every strike that connects
@@ -108,29 +111,32 @@ func best_strike(fighter, target: Dictionary, deadline: int) -> Dictionary:
 func next_hits(fighter, count: int) -> Array:
 	var target = atlas.describe_target(fighter, fighter.opponent)
 	var deadline = judge.ticks_until_free(fighter.opponent)
-	var easier = target.duplicate()
-	easier["half_width"] += LENIENCE
-	easier["half_height"] += LENIENCE
 	var found = []
-	for state in catalog.legal_states(fighter):
-		var info = atlas.entry(fighter, state.state_name)
-		if not atlas.can_hit(info):
-			continue
-		var contact = atlas.first_contact(info, target)
-		var doubt = 0.0
-		if contact.empty() or contact[0] > deadline:
-			contact = atlas.first_contact(info, easier)
-			doubt = DOUBT_COST
-		if contact.empty() or contact[0] > deadline + 3:
-			continue
-		var value = strike_value(fighter, state, info, contact) - doubt
-		if value > 0.0:
-			found.append([value, state, contact[0]])
+	for spot in catalog.spots(fighter):
+		var seen = target
+		if not spot.empty():
+			seen = atlas.describe_target(fighter, fighter.opponent, 0, spot)
+		var easier = seen.duplicate()
+		easier["half_width"] += LENIENCE
+		easier["half_height"] += LENIENCE
+		for state in catalog.legal_states(fighter, spot):
+			var info = atlas.entry(fighter, state.state_name)
+			if not atlas.can_hit(info):
+				continue
+			var contact = atlas.first_contact(info, seen)
+			var doubt = 0.0
+			if contact.empty() or contact[0] > deadline:
+				contact = atlas.first_contact(info, easier)
+				doubt = DOUBT_COST
+			if contact.empty() or contact[0] > deadline + 3:
+				continue
+			var value = strike_value(fighter, state, info, contact) - doubt
+			if value > 0.0:
+				found.append([value, state, contact[0], spot])
 	found.sort_custom(self, "_by_first")
-	var aim = aim_at(fighter, fighter.opponent)
 	var hits = []
 	for item in found.slice(0, min(count, found.size()) - 1) if not found.empty() else []:
-		hits.append(_strike(fighter, item, aim))
+		hits.append(_strike(fighter, item))
 	var approach = chase(fighter, target, deadline)
 	if not approach.empty():
 		hits.append(approach)
@@ -169,11 +175,18 @@ func chase(fighter, target: Dictionary, deadline: int) -> Dictionary:
 	return best
 
 
-func _strike(fighter, item: Array, aim: Vector2) -> Dictionary:
+# `item` is [value, state, ticks to contact, spot].
+func _strike(fighter, item: Array) -> Dictionary:
+	var spot = item[3]
+	var extra = plain_extra(fighter)
+	for key in spot.get("extra", {}):
+		extra[key] = spot["extra"][key]
 	return {
 		"name": item[1].state_name,
-		"data": settings.aimed_value(fighter, item[1], aim),
-		"extra": plain_extra(fighter),
+		"data": settings.aimed_value(
+			fighter, item[1], aim_at(fighter, fighter.opponent, spot), facing_from(fighter, spot)
+		),
+		"extra": extra,
 		"contact": item[2],
 	}
 
@@ -199,11 +212,30 @@ func bars_used(state) -> int:
 	return int(max(state.super_level_, own if own != null else 0))
 
 
-func aim_at(fighter, rival) -> Vector2:
-	var mine = fighter.get_hurtbox_center_float()
-	var theirs = rival.get_hurtbox_center_float()
-	var aim = theirs - mine
+func aim_at(fighter, rival, spot: Dictionary = {}) -> Vector2:
+	var aim = rival.get_hurtbox_center_float() - _center(fighter, spot)
 	return aim.normalized() if aim.length() > 1.0 else Vector2(fighter.get_opponent_dir(), 0)
+
+
+# Same, for a shot that reaches the rival after bouncing off the floor. It
+# arrives later than a straight one, which beats a dodge.
+func aim_off_the_floor(fighter, rival, spot: Dictionary = {}) -> Vector2:
+	var theirs = rival.get_hurtbox_center_float()
+	return (Vector2(theirs.x, -theirs.y) - _center(fighter, spot)).normalized()
+
+
+func facing_from(fighter, spot: Dictionary) -> int:
+	if spot.empty():
+		return 0
+	return 1 if fighter.opponent.get_pos().x >= spot["pos"].x else -1
+
+
+func _center(fighter, spot: Dictionary) -> Vector2:
+	var center = fighter.get_hurtbox_center_float()
+	if not spot.empty():
+		var here = fighter.get_pos()
+		center += Vector2(spot["pos"].x - here.x, spot["pos"].y - here.y)
+	return center
 
 
 # Earliest thing about to hit this fighter: [ticks, damage, is throw, is low].

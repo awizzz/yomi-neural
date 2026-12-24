@@ -14,6 +14,9 @@ const TURNS_TO_TRUST := 30.0
 const USUAL_DI := [[0, 0, 1.4], [-100, 0, 0.6], [0, 100, 0.5], [0, -100, 0.5]]
 const SAME_DI := 40.0
 const DI_KEPT := 4
+# How often people cancel a move they are in the middle of: [cancels, chances].
+# Over seven recorded matches it was 5 times out of 41.
+const USUAL_CANCELS := [1.0, 8.0]
 
 var global_counts := {}
 var distance_counts := {}
@@ -22,6 +25,7 @@ var last_bucket := ""
 var moves := {}
 var moves_by_situation := {}
 var directions := USUAL_DI.duplicate(true)
+var cancels := USUAL_CANCELS.duplicate()
 
 
 func _init() -> void:
@@ -87,6 +91,12 @@ func remember_di(x: float, y: float) -> void:
 	directions.append([int(x), int(y), 1.0])
 
 
+func remember_cancel(did: bool) -> void:
+	cancels[1] += 1.0
+	if did:
+		cancels[0] += 1.0
+
+
 # [x, y, chance], most likely first.
 func expected_di() -> Array:
 	var ranked = directions.duplicate(true)
@@ -127,6 +137,7 @@ func recall(where: String) -> Dictionary:
 		"shares": shares,
 		"trust": total / (total + TURNS_TO_TRUST),
 		"di": expected_di(),
+		"cancel": cancels[0] / cancels[1],
 	}
 
 

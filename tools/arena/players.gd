@@ -56,6 +56,8 @@ class SearchPlayer:
 		model.observe(action["name"], "idle" if was_free else "", distance)
 		if chose:
 			model.remember(action["name"], where)
+		if strategist.rival_could_cancel:
+			model.remember_cancel(action["name"] != "Continue")
 		if hurt_towards != 0:
 			model.remember_di(action["extra"]["DI"]["x"] * hurt_towards, action["extra"]["DI"]["y"])
 
