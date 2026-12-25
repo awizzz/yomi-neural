@@ -40,6 +40,23 @@ When the human was in the middle of a move (31 turns), its picks are worth 8 hit
 
 Pricing bursts higher so they are saved for long combos was tried on 49 real turns and dropped: above the current price the AI hardly bursts at all, and its bursts save 32 hit points each on average.
 
+### 0.0.20 against 0.0.19
+
+Mirror matches at 80 lines a turn, new version against the old one.
+
+| | Won | Health left, minus the rival's |
+| --- | ---: | ---: |
+| Wizard | 4 of 4 | +352 |
+| Mutant | 5 of 6 | +402 |
+| Robot | 5 of 8 | +200 |
+| Ninja | 1 of 2 | -132 |
+| Cowboy | 3 of 9 | -114 |
+| All | 18 of 29 | +142, give or take 111 |
+
+The values of the setups were corrected twice along the way, so some of these were played by slightly earlier builds. Not enough to call the Cowboy or the Ninja worse, but nothing says they are better either.
+
+Switches used per 100 turns by the new version, and by the old one in the same matches: orb pushed 15 and 1, hover 20 and 11 (Wizard), juke 6 and 1 (Mutant). The Robot flies 6 times, throws 5 grenades and calls 2 orbital lasers per 100 turns.
+
 ## Python core
 
 `tools/benchmark.py` and `tools/benchmark_profiles.py` time the reference policies on synthetic data. They say nothing about the game.

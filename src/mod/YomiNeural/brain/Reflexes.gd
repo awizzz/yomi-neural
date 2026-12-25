@@ -28,14 +28,16 @@ var settings = null
 var atlas = null
 var judge = null
 var combos = null
+var switches = null
 
 
-func setup(next_catalog, next_settings, next_atlas, next_judge, next_combos) -> void:
+func setup(next_catalog, next_settings, next_atlas, next_judge, next_combos, next_switches) -> void:
 	catalog = next_catalog
 	settings = next_settings
 	atlas = next_atlas
 	judge = next_judge
 	combos = next_combos
+	switches = next_switches
 
 
 func respond(fighter) -> Dictionary:
@@ -72,12 +74,12 @@ func plain_extra(fighter) -> Dictionary:
 	var di = [-100, 0]
 	if fighter.id == rival_id and not rival_di.empty():
 		di = rival_di
-	return {
-		"DI": {"x": int(di[0] * fighter.get_opponent_dir()), "y": int(di[1])},
-		"reverse": false,
-		"feint": false,
-		"prediction": -1,
-	}
+	var extra = switches.instinct(fighter)
+	extra["DI"] = {"x": int(di[0] * fighter.get_opponent_dir()), "y": int(di[1])}
+	extra["reverse"] = false
+	extra["feint"] = false
+	extra["prediction"] = -1
+	return extra
 
 
 # The most rewarding move that connects before the rival can act again.

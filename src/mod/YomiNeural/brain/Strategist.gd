@@ -20,6 +20,7 @@ const ComboFinder = preload("ComboFinder.gd")
 const Reflexes = preload("Reflexes.gd")
 const OptionBuilder = preload("OptionBuilder.gd")
 const Mixer = preload("Mixer.gd")
+const Switches = preload("Switches.gd")
 
 const HORIZON := 60
 const COMBO_HORIZON := 130
@@ -32,6 +33,13 @@ const SURPRISE := 25.0
 const RANKS_SHARPENED := 10
 const LINES_SHARPENED := 6
 const REFINE_ROUNDS := 3
+# The character's switches (fly, orb, armour...) tried on the front runners, and
+# the part of the budget that goes into it.
+const SWITCHED_ROWS := 3
+const SWITCHES_TRIED := 6
+const SWITCH_SHARE := 0.2
+const SETTINGS_TRIED := 9
+const POLISH_SHARE := 0.15
 # Working out a combo: answers to be ready for, lines checked against them.
 const COMBO_COLUMNS := 4
 const COMBOS_CHECKED := 4
@@ -62,12 +70,15 @@ var judge = Judge.new()
 var combos = ComboBook.new()
 var finder = ComboFinder.new()
 var reflexes = Reflexes.new()
+var switches = Switches.new()
 var builder = OptionBuilder.new()
 var mixer = Mixer.new()
 
 var simulations_allowed := 90
 var frame_msec := 12.0
 var max_msec := 4500
+# What the game's own clock leaves for this turn.
+var clock_msec := 1 << 30
 var looseness := 8.0
 var mistake_rate := 0.0
 var drop_rate := 0.0
@@ -104,8 +115,9 @@ var _recent := {1: [], 2: []}
 func setup(next_owner) -> void:
 	owner_node = next_owner
 	sim.setup(next_owner)
-	reflexes.setup(catalog, settings, atlas, judge, combos)
-	builder.setup(catalog, settings, atlas, reflexes)
+	switches.setup(settings)
+	reflexes.setup(catalog, settings, atlas, judge, combos, switches)
+	builder.setup(catalog, settings, atlas, reflexes, switches)
 	mixer.rng.randomize()
 
 
@@ -205,7 +217,7 @@ func resume() -> bool:
 
 
 func is_out_of_budget() -> bool:
-	return simulations >= simulations_allowed or OS.get_ticks_msec() - _started >= max_msec
+	return simulations >= simulations_allowed or OS.get_ticks_msec() - _started >= min(max_msec, clock_msec)
 
 
 func is_slice_over() -> bool:
@@ -217,12 +229,12 @@ func is_slice_over() -> bool:
 func _search(me, rival, habits: Dictionary):
 	_weigh_answers(habits)
 	if rival.busy_interrupt and not me.busy_interrupt:
-		return _work_out_combo()
+		return _work_out_combo(me)
 	return _compare_answers(me, rival)
 
 
 # The rival can only take it: what counts is how far the combo goes.
-func _work_out_combo():
+func _work_out_combo(me):
 	_columns = range(_answers.size())
 	_columns.sort_custom(self, "_by_weight")
 	_columns = _columns.slice(0, min(COMBO_COLUMNS, _columns.size()) - 1)
@@ -241,7 +253,8 @@ func _work_out_combo():
 	# Some of the budget is set aside to check the best lines afterwards.
 	var others = _columns.size() - 1
 	var checked = int(clamp(simulations_allowed * 0.2 / max(1, others), 2, COMBOS_CHECKED))
-	var reserve = checked * others
+	var polish = int(simulations_allowed * POLISH_SHARE)
+	var reserve = checked * others + polish
 	simulations_allowed -= reserve
 	var step = finder.search(self, _rows, _answers[_columns[0]])
 	if step is GDScriptFunctionState:
@@ -265,6 +278,9 @@ func _work_out_combo():
 			_table[row] = {}
 		elif finder.lines.has(row):
 			_plan_ahead[row] = finder.lines[row]["moves"]
+	step = _polish_combo(me, simulations + polish)
+	if step is GDScriptFunctionState:
+		yield(step, "completed")
 
 
 func _compare_answers(me, rival):
@@ -299,6 +315,11 @@ func _compare_answers(me, rival):
 			return
 		_choose_columns(reference)
 
+	step = _try_switches(me)
+	if step is GDScriptFunctionState:
+		yield(step, "completed")
+	if _aborted:
+		return
 	step = _compare_finalists(0.65)
 	if step is GDScriptFunctionState:
 		yield(step, "completed")
@@ -617,35 +638,98 @@ func _moves(line: Array) -> Array:
 	return moves
 
 
-# Free cancel on or off, the character's own switches.
+# Moves are listed with the switches as they stand. Some only become good with
+# one flipped, so the front runners get theirs tried before the field is cut.
+func _try_switches(me):
+	if me.busy_interrupt:
+		return
+	var until = simulations + int(simulations_allowed * SWITCH_SHARE)
+	for row in _leaders(SWITCHED_ROWS):
+		var step = _vary(me, row, builder.switched(me, _rows[row], SWITCHES_TRIED), until)
+		if step is GDScriptFunctionState:
+			yield(step, "completed")
+		if _aborted or is_out_of_budget():
+			return
+
+
+# The option about to win, with every setting and switch it could have had.
 func _try_variants(me):
 	var favourite = _leaders(1)[0]
-	if _rows[favourite].has("varied"):
+	if _rows[favourite].has("varied") or me.busy_interrupt:
 		return
 	_rows[favourite]["varied"] = true
+	var options = builder.retuned(me, _rows[favourite], SETTINGS_TRIED)
+	options += builder.switched(me, _rows[favourite], SWITCHES_TRIED)
+	return _vary(me, favourite, options, simulations_allowed)
+
+
+# Plays variants of a row against the likeliest answers and keeps the good ones.
+func _vary(me, row: int, options: Array, until: int):
 	var tests = _columns.slice(0, 1) if _columns.size() > 1 else _columns
+	if options.empty():
+		return
+	var jobs = []
 	for column in tests:
-		if not _table[favourite].has(column):
+		jobs.append([row, column])
+	var step = _run(jobs)
+	if step is GDScriptFunctionState:
+		yield(step, "completed")
+	if _aborted:
+		return
+	var weight = 0.0
+	for column in tests:
+		if not _table[row].has(column):
 			return
-	for variant in builder.variants(me, _rows[favourite]):
-		if is_out_of_budget():
+		weight += _answers[column]["weight"]
+	for variant in options:
+		if is_out_of_budget() or simulations >= until:
 			return
 		var cells = {}
 		var gain = 0.0
 		for column in tests:
 			cells[column] = _simulate(
-				variant, _answers[column], _moves(_lines.get(Vector2(favourite, column), []))
+				variant, _answers[column], _moves(_lines.get(Vector2(row, column), []))
 			)
 			_lines[Vector2(_rows.size(), column)] = _line
-			gain += (cells[column] - _table[favourite][column]) * _answers[column]["weight"]
+			gain += (cells[column] - _table[row][column]) * _answers[column]["weight"] / max(0.01, weight)
 			if is_slice_over():
 				yield(owner_node.get_tree(), "idle_frame")
 				if not resume():
 					return
+		if variant.has("label"):
+			switches.learn(me, variant["label"], gain)
 		if gain > 1.0:
-			variant["varied"] = true
 			_rows.append(variant)
 			_table.append(cells)
+
+
+# In a combo there is one answer to beat, and the rest of the line to keep.
+func _polish_combo(me, until: int):
+	var column = _columns[0]
+	var row = _leaders(1)[0]
+	if not _plan_ahead.has(row) or not _table[row].has(column):
+		return
+	var rest = _plan_ahead[row].slice(1, _plan_ahead[row].size() - 1) if _plan_ahead[row].size() > 1 else []
+	var options = builder.switched(me, _rows[row], SWITCHES_TRIED)
+	options += builder.retuned(me, _rows[row], SETTINGS_TRIED)
+	for variant in options:
+		if is_out_of_budget() or simulations >= until:
+			return
+		var value = _simulate(variant, _answers[column], rest)
+		var line = _moves(_line)
+		if variant.has("label"):
+			switches.learn(me, variant["label"], value - _table[row][column])
+		if value > _table[row][column] + 1.0:
+			var cells = {column: value}
+			for other in _columns.slice(1, _columns.size() - 1) if _columns.size() > 1 else []:
+				cells[other] = _simulate(variant, _answers[other])
+			_plan_ahead[_rows.size()] = [variant] + line
+			_rows.append(variant)
+			_table.append(cells)
+		if is_slice_over():
+			yield(owner_node.get_tree(), "idle_frame")
+			if not resume():
+				return
 
 
 # Rows by what they are worth so far, best first.

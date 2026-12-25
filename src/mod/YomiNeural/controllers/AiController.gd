@@ -12,6 +12,7 @@ const RIVAL_IS_SLOW_MSEC := 800
 # so the menus stay smooth.
 const SHARED_FRAME_MSEC := 10.0
 const IDLE_FRAME_MSEC := 28.0
+const CLOCK_SHARE := 0.5
 
 var config := {}
 var controlled_player := "p1"
@@ -316,6 +317,7 @@ func _decide_for_player(player_id: String):
 	var habits = _opponent_prediction(player_id)
 	var decision = {}
 	if _policy_name() == "search":
+		strategist.clock_msec = _clock_msec(player_id)
 		decision = strategist.decide(
 			game, PLAYER_IDS[player_id], habits, _known_moves(player_id)
 		)
@@ -476,6 +478,15 @@ func _panel_is_actionable(panel) -> bool:
 	if panel == null or not is_instance_valid(panel):
 		return false
 	return bool(_read(panel, "active", false))
+
+
+# Half of what is left on the turn timer, when the match has one.
+func _clock_msec(player_id: String) -> int:
+	var layer = get_tree().get_root().find_node("UILayer", true, false)
+	var timer = layer.get(player_id + "_turn_timer") if layer != null else null
+	if timer == null or timer.is_stopped() or timer.paused:
+		return 1 << 30
+	return int(timer.time_left * 1000.0 * CLOCK_SHARE)
 
 
 func _human_is_choosing() -> bool:

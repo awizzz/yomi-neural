@@ -15,6 +15,7 @@ Code: `src/mod/YomiNeural/brain/`.
 | `ComboFinder.gd` | works a combo out, hit by hit |
 | `ComboBook.gd` | which hits lead to more hits, learned from every line played out |
 | `Judge.gd` | puts a number on the resulting position |
+| `Switches.gd` | the switches next to the moves (fly, orb, armour, juke...): which ones pay, and the obvious ones |
 | `Mixer.gd` | turns the table into one pick |
 
 ## A turn
@@ -34,6 +35,44 @@ Moves are normally measured from the attacker's position. Two of the Cowboy's ar
 - his bullets go wherever they are pointed and bounce off the floor. Each shot is tried straight and off the floor: the second one lands later and catches a roll.
 
 Not covered: striking backwards on purpose, which came up 5 times among the hits of those matches that the AI had not listed.
+
+## Settings and switches
+
+A move is first listed with one or two sensible settings. Once the likely answers are known, the three front runners get the character's switches flipped one at a time, in every direction the panel allows, those with the best record first. The favourite then gets everything else: other angles, a shorter aim, both ends of a slider, block timings, free cancel, facing backwards. The first hit of a combo goes through the same thing.
+
+`MoveSettings.gd` reads all of that off the game's own panels, so a modded character's switches are found too. What the reflexes do with them is not: `Switches.gd` knows the orb, the laser, the grenade, the sticky bomb and the gas by name.
+
+## Setups
+
+A simulated exchange is usually settled in about twenty ticks. An orb pays much later, so on that evidence alone it is a wasted turn. `Judge.gd` therefore gives everything a fighter has out on the stage a value of its own.
+
+Those values are measured. `tools/arena.py --setups Wizard:Orb` plays the same rough scrap of 240 ticks 80 times with and without the setup, given for free:
+
+| Setup | Worth, in hit points | Give or take |
+| --- | ---: | ---: |
+| Orbital laser | 123 | 43 |
+| Spark bomb | 122 | 33 |
+| Caltrops | 120 | 34 |
+| Grenade | 98 | 47 |
+| Orb, counting the bars it eats | 88 | 32 |
+| Caustic spike | 65 | 40 |
+| 1000 Cuts, counting the bars it eats | 44 | 33 |
+| Sticky bomb | 42 | 34 |
+| Drive stance | 30 | 44 |
+| Six juke pips instead of none | 23 | 26 |
+| Grappling hook | 16 | 35 |
+| Gas bomb | 5 | 35 |
+| Cowboy's image | 2 | 40 |
+| Magnet | -8 | 35 |
+| Stored momentum | -12 | 28 |
+| Three geyser charges | -31 | 27 |
+
+`Judge.gd` uses about half of the ones that stand out, because the fighters in those scraps are clumsier than real ones. Two exceptions:
+
+- the Cowboy's image is worth nothing here but was in a recorded match, so it counts;
+- the caustic spike is gone within a second, so a simulation already sees most of what it does. Counting it on top had the Mutant throw spikes all match long and lose.
+
+What the switches spend (armour, flight, hover, juke, stored momentum) has a price too. Those are estimates, too small to be measured this way. Without them the Robot burnt its armour and fuel for a few points of advantage.
 
 ## Combos
 

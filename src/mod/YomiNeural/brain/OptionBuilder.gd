@@ -14,14 +14,18 @@ const STRIKE_GUESSES := [[0.0, 0.0], [-55.0, 7.0], [45.0, 12.0]]
 const VARIANTS_PER_MOVE := 2
 # From this many bars on, moves that only cost bars are worth a look.
 const PLENTY_OF_BARS := 4
+# Other aims to try around the one that looks right.
+const TURNS := [0.26, -0.26, 0.52, -0.52]
 
 var catalog = null
 var settings = null
 var atlas = null
 var reflexes = null
+var switches = null
 
 
-func setup(next_catalog, next_settings, next_atlas, next_reflexes) -> void:
+func setup(next_catalog, next_settings, next_atlas, next_reflexes, next_switches) -> void:
+	switches = next_switches
 	catalog = next_catalog
 	settings = next_settings
 	atlas = next_atlas
@@ -115,6 +119,9 @@ func options(
 
 func option(fighter, state, data, prior: float, kind: String) -> Dictionary:
 	var extra = settings.default_extra(fighter, state)
+	var habit = switches.instinct(fighter)
+	for key in habit:
+		extra[key] = habit[key]
 	extra["DI"] = {"x": -100 * fighter.get_opponent_dir(), "y": 0}
 	extra["feint"] = state != null and fighter.feints > 0 and state.can_feint()
 	return {
@@ -129,24 +136,64 @@ func option(fighter, state, data, prior: float, kind: String) -> Dictionary:
 	}
 
 
-# Same move, one switch flipped: free cancel, then whatever the character has.
-func variants(fighter, chosen: Dictionary) -> Array:
+# Same move with one of the character's switches flipped, best record first.
+func switched(fighter, chosen: Dictionary, limit: int) -> Array:
+	var result = []
+	for choice in switches.choices(fighter, chosen["state"], chosen["extra"]):
+		if result.size() >= limit:
+			break
+		var variant = _copy(chosen)
+		for key in choice["extra"]:
+			variant["extra"][key] = choice["extra"][key]
+		variant["label"] = choice["label"]
+		result.append(variant)
+	return result
+
+
+# Same move, other settings: a little higher, a little shorter, the far end of
+# the slider... And with the free cancel on or off, or facing the other way.
+func retuned(fighter, chosen: Dictionary, limit: int) -> Array:
 	var result = []
 	var state = chosen["state"]
-	if state != null and state.can_feint():
-		var flipped = chosen.duplicate(true)
-		flipped["state"] = state
+	if state == null:
+		return result
+	if state.can_feint():
+		var flipped = _copy(chosen)
 		flipped["extra"]["feint"] = not chosen["extra"]["feint"]
 		result.append(flipped)
-	for extra in settings.extra_variants(fighter, state):
-		var variant = chosen.duplicate(true)
-		variant["state"] = state
-		for key in extra.keys():
-			if not key in ["DI", "feint", "reverse", "prediction"]:
-				variant["extra"][key] = extra[key]
-		if to_json(variant["extra"]) != to_json(chosen["extra"]):
+	# Striking backwards, for a rival about to end up on the other side.
+	if state.reversible and state.flip_allowed() and atlas.can_hit(atlas.entry(fighter, state.state_name)):
+		var turned = _copy(chosen)
+		turned["extra"]["reverse"] = not chosen["extra"]["reverse"]
+		turned["label"] = "reverse"
+		result.append(turned)
+	var aims = []
+	var data = chosen["data"]
+	if data is Dictionary and data.has("x") and data.has("y"):
+		var aim = Vector2(data["x"], data["y"]) / 100.0
+		if aim.length() > 0.05:
+			for turn in TURNS:
+				aims.append(aim.rotated(turn))
+			aims.append(aim * 0.5)
+	var found = []
+	for value in settings.options(fighter, state, aims) + settings.options(fighter, state):
+		var key = to_json(value)
+		if key != to_json(data) and not key in found and result.size() < limit:
+			found.append(key)
+			var variant = _copy(chosen)
+			variant["data"] = value
 			result.append(variant)
 	return result
+
+
+func _copy(chosen: Dictionary) -> Dictionary:
+	var state = chosen["state"]
+	var copied = chosen.duplicate()
+	copied["extra"] = chosen["extra"].duplicate(true)
+	copied["state"] = state
+	copied.erase("line")
+	copied.erase("label")
+	return copied
 
 
 func _add_strike(list: Array, fighter, strike: Dictionary, aim: Vector2) -> void:

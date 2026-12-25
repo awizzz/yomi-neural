@@ -9,6 +9,7 @@ ends up here.
     python tools/arena.py ... --a level:monster --b level:strong --matches 10
     python tools/arena.py ... --a search:60 --b habit:zone
     python tools/arena.py ... --check-prediction
+    python tools/arena.py ... --setups Wizard:Orb,Robot:LOIC
 
 Players: search:<lines per turn>, level:<difficulty>, heuristic:<difficulty>,
 random, habit:<grab|block|zone|idle>.
@@ -29,7 +30,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tools" / "arena"
 BENCH = "yomi_neural_arena"
 DEFAULT_WORK = Path.home() / ".cache" / "yomi-neural-arena"
-REPORTS = ("RESULT", "PREDICTION", "DIFFERENT", "ERROR ", "tick ")
+REPORTS = ("RESULT", "PREDICTION", "DIFFERENT", "ERROR ", "SETUP ", "tick ")
 SCENE = """[gd_scene load_steps=2 format=2]
 
 [ext_resource path="res://{bench}/{name}.gd" type="Script" id=1]
@@ -77,7 +78,7 @@ def prepare(game: Path, godot: str, work: Path, refresh: bool) -> Path:
     for source, target in ((ROOT / "src/mod/YomiNeural", "YomiNeural"), (SCRIPTS, BENCH)):
         shutil.rmtree(project / target, ignore_errors=True)
         shutil.copytree(source, project / target)
-    for name in ("arena", "prediction"):
+    for name in ("arena", "prediction", "setups"):
         scene = SCENE.format(bench=BENCH, name=name)
         (project / BENCH / f"{name}.tscn").write_text(scene, encoding="utf-8")
     return project
@@ -181,6 +182,9 @@ def main() -> None:
     parser.add_argument("--first", type=int, default=0, help="skip this many pairings")
     parser.add_argument("--trace", action="store_true", help="print every turn")
     parser.add_argument("--check-prediction", action="store_true")
+    parser.add_argument("--setups", help="what these are worth: Wizard:Orb,Robot:LOIC...")
+    parser.add_argument("--trials", type=int, default=80, help="scraps played for each setup")
+    parser.add_argument("--bars", type=int, default=3, help="super bars at the start of a scrap")
     args = parser.parse_args()
     godot = shutil.which(args.godot)
     if godot is None:
@@ -193,6 +197,10 @@ def main() -> None:
     options: dict[str, object] = {"matches": args.matches, "first": args.first}
     if args.check_prediction:
         run(project, godot, work, "prediction", options)
+        return
+    if args.setups:
+        scraps = {"setups": args.setups, "trials": args.trials, "bars": args.bars}
+        run(project, godot, work, "setups", scraps)
         return
     options.update(a=args.a, b=args.b)
     if args.trace:

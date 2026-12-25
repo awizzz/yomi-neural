@@ -56,6 +56,31 @@ class FakeCowboy:
 		return image
 
 
+class FakeOrb:
+	extends FakeImage
+	var locked := false
+
+
+class FakeWizard:
+	extends FakeCowboy
+	var orb_projectile = "orb"
+	var is_hurt_state := false
+	func get_opponent_dir() -> int:
+		return 1
+	func get_hurtbox_center_float() -> Vector2:
+		return Vector2(240, 80)
+
+
+class FakeSettings:
+	extends Reference
+	func extra_variants(_fighter, _state = null) -> Array:
+		return [
+			{"hover": false, "orb_push": {"x": 0, "y": 0}},
+			{"hover": true, "orb_push": {"x": 0, "y": 0}},
+			{"hover": false, "orb_push": {"x": 1, "y": 0}},
+		]
+
+
 class FakeMatch:
 	extends Reference
 	var p1_turn := true
@@ -87,6 +112,8 @@ func _init() -> void:
 		"repeated_moves_are_remembered",
 		"the_way_people_fall_is_learnt",
 		"cancels_are_expected_from_those_who_cancel",
+		"switches_that_pay_are_tried_first",
+		"the_orb_is_sent_after_the_rival",
 		"a_full_gauge_is_cheap_to_spend",
 		"profiles_get_stronger",
 		"old_configs_move_to_the_search",
@@ -416,3 +443,33 @@ func test_the_cowboy_can_strike_from_his_image() -> void:
 	cowboy.opponent.combo_count = 0
 	cowboy.image.disabled = true
 	check(catalog.image_of(cowboy).empty(), "not once it is gone")
+
+
+func test_switches_that_pay_are_tried_first() -> void:
+	var switches = make("brain/Switches.gd")
+	switches.setup(FakeSettings.new())
+	var wizard = FakeWizard.new()
+	check(switches.choices(wizard, null).size() == 2, "both switches are on offer")
+	switches.learn(wizard, "hover True", -20.0)
+	switches.learn(wizard, "orb_push 1 0", 60.0)
+	check(switches.choices(wizard, null)[0]["label"] == "orb_push 1 0", "the one that paid comes first")
+	check(switches.choices(wizard, null, {"hover": true}).size() == 1, "what is already on is not offered")
+	for _index in range(20):
+		switches.learn(wizard, "hover True", -100.0)
+	var offers = 0
+	for _index in range(100):
+		offers += switches.choices(wizard, null).size() - 1
+	check(offers < 30, "what never pays is hardly tried any more")
+	var right = switches.label_of({"juke_dir": {"x": 1, "y": 0}}, 1)
+	check(right == switches.label_of({"juke_dir": {"x": -1, "y": 0}}, -1), "towards the rival is the same on both sides")
+
+
+func test_the_orb_is_sent_after_the_rival() -> void:
+	var switches = make("brain/Switches.gd")
+	var wizard = FakeWizard.new()
+	wizard.image = FakeOrb.new()
+	wizard.opponent = FakeWizard.new()
+	var push = switches.instinct(wizard)["orb_push"]
+	check(push["x"] == 0 and push["y"] == 1, "straight down to them")
+	wizard.busy_interrupt = true
+	check(switches.instinct(wizard).empty(), "nobody works the orb in the middle of a move")

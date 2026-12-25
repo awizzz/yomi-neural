@@ -9,6 +9,8 @@ extends Reference
 
 const FULL_CIRCLE := 8
 const MAX_COMBINATIONS := 14
+# Directions that mean nothing unless the switch they belong to is on.
+const BELONGS_TO := {"fly_dir": "fly_enabled", "release_dir": "release", "bounce": "nade_activated"}
 
 var host = null
 var _panels := {}
@@ -132,7 +134,8 @@ func default_extra(fighter, state = null) -> Dictionary:
 	return result
 
 
-# default_extra() plus one variant per switch the character can flip now.
+# default_extra(), then every switch the character can flip now, with every
+# direction it can be pointed in.
 func extra_variants(fighter, state = null) -> Array:
 	var base = default_extra(fighter, state)
 	var result = [base]
@@ -140,28 +143,51 @@ func extra_variants(fighter, state = null) -> Array:
 	if extra == null:
 		return result
 	var seen = {to_json(base): true}
-	for control in _extra_controls(extra):
+	var controls = _extra_controls(extra)
+	_refresh_extra(extra, fighter, state)
+	var toggles = [null]
+	for control in controls:
+		if control is BaseButton and _usable(control):
+			toggles.append(control)
+	# Wheels that do something on their own need not be tried with every switch.
+	var alone = []
+	for toggle in toggles:
 		_refresh_extra(extra, fighter, state)
-		if not _usable(control):
-			continue
-		var values = []
-		if control is BaseButton:
-			values = [not control.pressed]
-		else:
-			values = _control_values(control, fighter, [])
-		for value in values:
-			_refresh_extra(extra, fighter, state)
-			_set_control(control, value)
-			var variant = base.duplicate(true)
-			var read = extra.get_extra()
-			for key in read.keys():
-				if not (key in ["DI", "reverse", "feint", "prediction"]):
-					variant[key] = _plain(read[key])
-			var key_text = to_json(variant)
-			if not seen.has(key_text):
-				seen[key_text] = true
-				result.append(variant)
+		_flip(toggle)
+		_note_variant(extra, base, seen, result)
+		for control in controls:
+			if control is BaseButton or not control.visible or (toggle != null and control in alone):
+				continue
+			var known = result.size()
+			for value in _control_values(control, fighter, []):
+				_refresh_extra(extra, fighter, state)
+				_flip(toggle)
+				_set_control(control, value)
+				_note_variant(extra, base, seen, result)
+			if toggle == null and result.size() > known:
+				alone.append(control)
 	return result
+
+
+# Through `pressed`, so that the panel shows the wheel that goes with it.
+func _flip(toggle) -> void:
+	if toggle != null:
+		toggle.pressed = not toggle.pressed
+
+
+func _note_variant(extra, base: Dictionary, seen: Dictionary, result: Array) -> void:
+	var variant = base.duplicate(true)
+	var read = extra.get_extra()
+	for key in read.keys():
+		if not (key in ["DI", "reverse", "feint", "prediction"]):
+			variant[key] = _plain(read[key])
+	for key in BELONGS_TO:
+		if variant.has(key) and not variant.get(BELONGS_TO[key], false):
+			variant[key] = base[key]
+	var key_text = to_json(variant)
+	if not seen.has(key_text):
+		seen[key_text] = true
+		result.append(variant)
 
 
 func _extra_controls(extra) -> Array:

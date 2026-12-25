@@ -5,12 +5,36 @@ extends Reference
 # What the first super bar in reserve is worth, then the second, and so on. Nine
 # fit and the rest is lost, so a gauge that fills up is there to be spent.
 const BARS := [40.0, 30.0, 20.0, 12.0, 7.0, 4.0, 2.0, 1.0, 0.0]
+# Reserves that a switch spends: what the full one is worth, and how much of it
+# there is. They come back, slowly, so they are not to be burnt for a trifle. Too
+# small to be measured in scraps, these are estimates.
+const RESERVES := {
+	"armor_pips": [25.0, 1.0],
+	"juke_pips": [25.0, 6.0],
+	"hover_left": [20.0, 1200.0],
+	"momentum_stores": [15.0, 1.0],
+}
 const BURST := 110.0
+const FUEL := 20.0
+# A gun already out, against someone who is free too: the shot lands four ticks
+# later, but nobody shoots by instinct at a rival who can still react.
+const STANCES := {"QuickerDraw": 30.0}
 const FEINT := 12.0
 const AIR_OPTION := 5.0
-# Having somewhere else to strike from. In the match this comes from, 14 images
-# brought in 9 hits and 398 hit points.
-const IMAGE := 25.0
+# What having something out on the stage is still to bring in, once the exchange
+# being played out is over. A simulation stops there, so without this a setup
+# looks like a wasted turn. Measured with `tools/arena.py --setups`: 80 scraps
+# of 240 ticks with and without each one, then cut by half, because those fighters were clumsy.
+const THINGS := {
+	"Orb.tscn": 45.0,
+	"SparkBomb.tscn": 50.0,
+	"orbital_strike.tscn": 50.0,
+	"RobotGrenade.tscn": 35.0,
+	"AfterImage.tscn": 25.0,
+	"1000Cuts.tscn": 20.0,
+	"Caltrops.tscn": 20.0,
+	"StickyBomb.tscn": 20.0,
+}
 const TEMPO_PER_TICK := 2.2
 const TEMPO_CAP := 18.0
 const HURT := 55.0
@@ -73,12 +97,12 @@ func _side(fighter, other, hp_weight: float) -> float:
 	total += reserve(fighter.supers_available + float(fighter.super_meter) / fighter.MAX_SUPER_METER)
 	total += min(1, fighter.bursts_available) * BURST
 	total += float(fighter.feints) * FEINT
-	if fighter.get("after_image_object") != null:
-		total += IMAGE
+	total += things(fighter)
 	total += float(fighter.air_movements_left) * AIR_OPTION
 	total -= float(max(0, fighter.penalty)) * SADNESS
 
 	var state = fighter.current_state()
+	total += STANCES.get(state.state_name, 0.0)
 	if state.is_hurt_state:
 		total -= HURT
 	total -= min(TEMPO_CAP, float(ticks_until_free(fighter))) * TEMPO_PER_TICK
@@ -88,6 +112,21 @@ func _side(fighter, other, hp_weight: float) -> float:
 	var is_cornered = (here.x >= 0) == (here.x > other.get_pos().x)
 	if is_cornered and wall_behind < CORNER_RANGE:
 		total -= CORNER * (1.0 - wall_behind / CORNER_RANGE)
+	return total
+
+
+func things(fighter) -> float:
+	var total = 0.0
+	for name in RESERVES:
+		var left = fighter.get(name)
+		if left != null:
+			total += RESERVES[name][0] * clamp(float(left) / RESERVES[name][1], 0.0, 1.0)
+	var fuel = fighter.get("air_option_bar_max")
+	if fuel != null and fuel > 0:
+		total += FUEL * clamp(float(fighter.air_option_bar) / fuel, 0.0, 1.0)
+	for object in fighter.objs_map.values():
+		if object != null and is_instance_valid(object) and object.id == fighter.id and not object.disabled:
+			total += THINGS.get(object.filename.get_file(), 0.0)
 	return total
 
 

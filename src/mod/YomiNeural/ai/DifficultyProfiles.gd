@@ -40,8 +40,8 @@ const PROFILES := {
 		"weight_scale": {"damage": 1.12, "risk": 1.10, "kill": 1.35, "meter": 1.05},
 	},
 	"no-mercy": {
-		"simulations": 300,
-		"max_think_msec": 10000,
+		"simulations": 420,
+		"max_think_msec": 16000,
 		"looseness": 5.0,
 		"habit_weight": 0.6,
 		"drop_rate": 0.0,
