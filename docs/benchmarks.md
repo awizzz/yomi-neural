@@ -40,6 +40,27 @@ When the human was in the middle of a move (31 turns), its picks are worth 8 hit
 
 Pricing bursts higher so they are saved for long combos was tried on 49 real turns and dropped: above the current price the AI hardly bursts at all, and its bursts save 32 hit points each on average.
 
+### 0.0.22 against 0.0.19
+
+Twenty mirror matches at 120 lines a turn, on fresh draws, all of them counted:
+
+| | Won | Health left, minus the rival's |
+| --- | ---: | ---: |
+| Cowboy | 3 of 4 | +617 |
+| Wizard | 4 of 4 | +444 |
+| Mutant | 3 of 4 | +292 |
+| Robot | 2 of 4 | -37 |
+| Ninja | 1 of 4 | -448 |
+| All | 13 of 20 | +174, give or take 178 |
+
+Better, though luck is not ruled out on matches alone. What was measured on the 13 online matches is firmer:
+
+- **combos**, played from 19 openings of those matches at 300 lines a turn, up to the moment the rival can act again: 229 damage against 90 for 0.0.21 (+139, give or take 40), and 3 that bring nothing instead of 8;
+- **forecasts**, on 610 actions taken while free to act: the link between the score of an option and the health it really won or lost goes from 0.15 to 0.28;
+- **Impale**, which the AI threw 16 times outside combos in those matches and was punished for 11 times: in the same spots, 0.0.19 picks it 70% of the time and 0.0.22 38%.
+
+Letting the simulated rival search for its best answer to a slow move was tried on top and dropped: it cost lines and made slow moves look worse than they are (Impale at -169 for a real -76).
+
 ### 0.0.20 and 0.0.21 against 0.0.19
 
 Neither has been shown to be stronger than 0.0.19.

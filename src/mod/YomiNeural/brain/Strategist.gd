@@ -42,6 +42,10 @@ const SETTINGS_TRIED := 9
 const POLISH_SHARE := 0.15
 # Leaders in a row that may turn out to be worse than they looked.
 const CONFIRMED := 4
+# Measured on 1016 actions from 13 online matches: the share that makes forecasts
+# closest to what happened, and the most that such a guess can count for.
+const TRUST := 0.2
+const LARGEST_HOPE := 600.0
 # Working out a combo: answers to be ready for, lines checked against them.
 const COMBO_COLUMNS := 4
 const COMBOS_CHECKED := 4
@@ -105,6 +109,9 @@ var _table := []
 # that were nearly picked instead.
 var _lines := {}
 var _line := []
+# The score when each side first got to choose while the other could not.
+var their_say = null
+var my_say = null
 var _sharpened := {}
 var _thorough := false
 var _plan_ahead := {}
@@ -869,6 +876,8 @@ func _complete_grid(rows: Array) -> Array:
 # replaces my first follow-ups. Leaves what I ended up doing in _line.
 func _simulate(mine: Dictionary, theirs: Dictionary, script: Array = []) -> float:
 	simulations += 1
+	their_say = null
+	my_say = null
 	sim.rewind()
 	var me = sim.fighter(my_id)
 	var rival = sim.fighter(their_id)
@@ -881,7 +890,33 @@ func _simulate(mine: Dictionary, theirs: Dictionary, script: Array = []) -> floa
 	_line = let_it_settle(me, rival, my_trail, their_trail, script)
 	combos.learn(me, my_trail)
 	combos.learn(rival, their_trail)
-	return judge.score(me, rival)
+	return verdict(me, rival)
+
+
+# From the moment one side can act while the other is tied up in a move, what
+# instinct plays out is a guess: they see it coming and pick something better.
+# Keeps how things stood then.
+func note_say(me, rival) -> void:
+	if me.busy_interrupt == rival.busy_interrupt:
+		return
+	var stuck = me if me.busy_interrupt else rival
+	if stuck.current_state().is_hurt_state:
+		return
+	if stuck == me and their_say == null:
+		their_say = judge.score(me, rival)
+	elif stuck == rival and my_say == null:
+		my_say = judge.score(me, rival)
+
+
+# What a simulation is worth. Whatever I gain after they had their say, or lose
+# after I had mine, hardly ever happens in real matches.
+func verdict(me, rival) -> float:
+	var value = judge.score(me, rival)
+	if their_say != null and value > their_say:
+		return their_say + TRUST * min(value - their_say, LARGEST_HOPE)
+	if my_say != null and value < my_say:
+		return my_say - TRUST * min(my_say - value, LARGEST_HOPE)
+	return value
 
 
 # Lets both sides react until nothing is left hanging. Returns what I did while
@@ -898,6 +933,7 @@ func let_it_settle(me, rival, my_trail := [], their_trail := [], script := []) -
 			follow_ups += 1
 			if follow_ups > MAX_FOLLOW_UPS or _is_settled(me, rival):
 				break
+			note_say(me, rival)
 			var my_next = reflexes.respond(me)
 			if not me.busy_interrupt and rival.busy_interrupt:
 				if line.size() < script.size() and is_legal(me, script[line.size()]):

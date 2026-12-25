@@ -71,6 +71,45 @@ class FakeWizard:
 		return Vector2(240, 80)
 
 
+class FakeHit:
+	extends Reference
+	var knockdown_extends_hitstun := true
+
+
+class FakeFall:
+	extends Reference
+	var is_hurt_state := true
+	var hitstun := 10
+	var current_tick := 4
+	var iasa_at := -1
+	var anim_length := 30
+	var knockdown := true
+	var ground_bounced := false
+	var hitbox = FakeHit.new()
+
+
+class FakeFaller:
+	extends Reference
+	var state_interruptable := false
+	var busy_interrupt := true
+	var hitlag_ticks := 0
+	var blockstun_ticks := 0
+	var state = FakeFall.new()
+	func current_state():
+		return state
+	func get_pos() -> Dictionary:
+		return {"x": 0, "y": -200}
+	func get_vel() -> Dictionary:
+		return {"x": "0", "y": "0"}
+
+
+class FakeScore:
+	extends Reference
+	var value := 0.0
+	func score(_me, _rival) -> float:
+		return value
+
+
 class FakeSettings:
 	extends Reference
 	func extra_variants(_fighter, _state = null) -> Array:
@@ -115,6 +154,8 @@ func _init() -> void:
 		"switches_that_pay_are_tried_first",
 		"the_orb_is_sent_after_the_rival",
 		"a_variant_is_not_trusted_where_it_was_not_tried",
+		"what_comes_after_their_turn_is_a_guess",
+		"nobody_acts_before_they_land",
 		"a_full_gauge_is_cheap_to_spend",
 		"profiles_get_stronger",
 		"old_configs_move_to_the_search",
@@ -475,6 +516,36 @@ func test_a_variant_is_not_trusted_where_it_was_not_tried() -> void:
 	brain._table[2][2] = 10.0
 	check(brain._complete_grid([2])[0][2] == 10.0, "until it is seen to cover it")
 	brain.release()
+
+
+func test_what_comes_after_their_turn_is_a_guess() -> void:
+	var brain = make("brain/Strategist.gd")
+	var judge = FakeScore.new()
+	brain.judge = judge
+	var me = FakeFaller.new()
+	var rival = FakeFaller.new()
+	me.state.is_hurt_state = false
+	judge.value = 100.0
+	check(brain.verdict(me, rival) == 100.0, "a sure hit counts in full")
+	# I am in the middle of a slow move, they are free to answer it.
+	rival.busy_interrupt = false
+	judge.value = 10.0
+	brain.note_say(me, rival)
+	judge.value = 110.0
+	check(abs(brain.verdict(me, rival) - 30.0) < 0.01, "a gain after their turn is mostly hope")
+	judge.value = 5000.0
+	check(brain.verdict(me, rival) < 200.0, "even a knockout")
+	judge.value = -90.0
+	check(brain.verdict(me, rival) == -90.0, "what it costs me counts in full")
+	brain.release()
+
+
+func test_nobody_acts_before_they_land() -> void:
+	var judge = make("brain/Judge.gd")
+	var rival = FakeFaller.new()
+	check(judge.ticks_until_free(rival) > 30, "someone knocked off their feet stays helpless in the air")
+	rival.state.knockdown = false
+	check(judge.ticks_until_free(rival) == 7, "otherwise hitstun decides")
 
 
 func test_the_orb_is_sent_after_the_rival() -> void:

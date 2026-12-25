@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.22
+
+- the AI no longer banks on what comes after its rival had a chance to react. Instinct played that part badly for them, so slow moves such as the Cowboy's Impale looked safe and dropped combos looked like knockouts. In 13 online matches only 7% of those gains came true; they now count for a fifth;
+- someone knocked off their feet is known to be helpless until they land, not just for the hitstun of the last hit;
+- combos can go through a dash, a jump, a teleport, a hook or any other move that hits nobody but ends in a good spot.
+
 ## 0.0.21
 
 - a move with other settings was tried against the two likeliest answers and assumed to do as well against the rest: it now keeps the weak spots of the original until it is seen to cover them, and whatever is about to be played meets every answer first;

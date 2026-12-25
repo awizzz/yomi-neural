@@ -12,12 +12,15 @@ const LONGEST_MOVE := 90
 var lines := {}
 # How many positions are taken further at every step.
 var width := 3
+# Every position from which the combo can go on.
+var _seen := []
 
 
 # A coroutine, like everything that plays lines out. `openers` are the options
 # to start with, `answer` is what the rival does meanwhile.
 func search(brain, openers: Array, answer: Dictionary):
 	lines = {}
+	_seen = []
 	var front = []
 	for index in range(openers.size()):
 		if brain.is_out_of_budget():
@@ -41,6 +44,42 @@ func search(brain, openers: Array, answer: Dictionary):
 			yield(brain.owner_node.get_tree(), "idle_frame")
 			if not brain.resume():
 				return
+	var step = _dig(brain, front, answer)
+	if step is GDScriptFunctionState:
+		yield(step, "completed")
+	# Hits that follow each other directly are done. What is left goes into
+	# stepping, jumping or teleporting somewhere better in between.
+	while not brain.is_out_of_budget() and not brain._aborted:
+		_seen.sort_custom(self, "_by_rank")
+		var node = null
+		for candidate in _seen:
+			if not candidate["detours"].empty():
+				node = candidate
+				break
+		if node == null:
+			return
+		var moves = node["detours"]
+		node["detours"] = []
+		front = []
+		_replay(brain, node, answer)
+		brain.sim.keep()
+		for move in moves:
+			if brain.is_out_of_budget():
+				return
+			brain.sim.return_to_kept()
+			var child = _play(brain, node, move)
+			if not child["next"].empty():
+				front.append(child)
+			if brain.is_slice_over():
+				yield(brain.owner_node.get_tree(), "idle_frame")
+				if not brain.resume():
+					return
+		step = _dig(brain, front, answer)
+		if step is GDScriptFunctionState:
+			yield(step, "completed")
+
+
+func _dig(brain, front: Array, answer: Dictionary):
 	for _depth in range(DEPTH):
 		front.sort_custom(self, "_by_rank")
 		var found = []
@@ -71,21 +110,27 @@ func _play(brain, parent: Dictionary, move: Dictionary, answer = null) -> Dictio
 		"opener": parent["opener"],
 		"moves": parent["moves"] + [move],
 		"next": [],
+		"detours": [],
 		"rank": -INF,
 	}
 	var trail = []
 	brain.combos.note(trail, me, move)
+	brain.their_say = parent.get("their_say")
+	brain.my_say = null
 	_advance(brain, me, rival, move, answer)
+	node["their_say"] = brain.their_say
 	var score = -INF
 	if brain.sim.turn_is_open() and rival.busy_interrupt and not me.busy_interrupt:
 		node["next"] = brain.reflexes.next_hits(me, NEXT_HITS)
-		score = brain.judge.score(me, rival)
+		node["detours"] = brain.reflexes.follow_ups(me)
+		_seen.append(node)
+		score = brain.verdict(me, rival)
 	# Instinct plays the rest: a first idea of how far this can go. Unless it is
 	# better to stop here.
 	var moves = node["moves"]
 	var rest = brain.let_it_settle(me, rival, trail)
 	brain.combos.learn(me, trail)
-	var finished = brain.judge.score(me, rival)
+	var finished = brain.verdict(me, rival)
 	if finished >= score:
 		score = finished
 		for step in rest:
@@ -116,6 +161,7 @@ func _advance(brain, me, rival, move: Dictionary, answer) -> void:
 		and brain.sim.turn_is_open()
 		and not brain.sim.work.game_finished
 	):
+		brain.note_say(me, rival)
 		brain.sim.queue_action(brain.my_id, brain.reflexes.hold(me))
 		brain.sim.queue_action(brain.their_id, brain.reflexes.respond(rival))
 		played += brain.sim.advance(LONGEST_MOVE - played)

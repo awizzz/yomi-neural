@@ -88,6 +88,12 @@ What each hit leads to goes into `ComboBook.gd`, so the reflexes learn that a ja
 
 `Judge.gd` counts in hit points: health, meter, bursts, free cancels, frames until free, being cornered, being in hitstun. The first super bar in reserve is worth 40, the ninth nothing, so a full gauge gets spent. Damage taken since the start of the turn counts 45% more and damage dealt 15% more, because instinct cuts combos short: over five recorded matches, that is how far real ones went beyond the simulated ones. The playstyle changes how much damage taken weighs against damage dealt, and how much the AI wants to be close.
 
+### Whose turn it is
+
+Past the first pair of actions, instinct plays both sides. That is fine while one of them is helpless. It is not once a fighter can act while the other is tied up in a slow move: a person sees the move coming and picks the best answer, instinct does not. So the score is noted at that moment, and whatever is gained past it counts for a fifth, 600 hit points at most. The same goes the other way round for losses.
+
+The fifth comes from 1016 actions in 13 online matches, each played out against what the rival really did and compared with what followed. Free to act, the AI expected 111 hit points on average from such gains and got 8. With the correction, the link between the score of an option and what it really brought went from 0.15 to 0.28 (0.18 to 0.37 on the AI's own moves).
+
 ## Reading the opponent
 
 `OpponentModel.gd` keeps smoothed counts of broad behaviours (attack, block, grab, movement, jump, burst, nothing) by distance and by what came before. It also keeps:

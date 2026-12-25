@@ -35,6 +35,10 @@ const THINGS := {
 const TEMPO_PER_TICK := 2.2
 const TEMPO_CAP := 18.0
 const HURT := 55.0
+# How the game pulls down someone who was hit.
+const FALL_GRAVITY := 0.25
+const FALL_SPEED := 15.0
+const LONGEST_FALL := 90
 const CORNER := 26.0
 const CORNER_RANGE := 260.0
 const SADNESS := 0.5
@@ -140,6 +144,25 @@ func price(fighter, level: int) -> float:
 	return reserve(bars) - reserve(max(0.0, bars - level))
 
 
+# Someone knocked off their feet cannot do a thing before they hit the ground,
+# however long that takes.
+func _falls_helpless(state) -> bool:
+	if not state.get("knockdown") or state.get("ground_bounced") or state.get("hitbox") == null:
+		return false
+	return bool(state.hitbox.get("knockdown_extends_hitstun"))
+
+
+func ticks_until_landing(fighter) -> int:
+	var height = -float(fighter.get_pos().y)
+	var speed = float(fighter.get_vel().y)
+	var ticks = 0
+	while height > 0.0 and ticks < LONGEST_FALL:
+		speed = min(speed + FALL_GRAVITY, FALL_SPEED)
+		height -= speed
+		ticks += 1
+	return ticks
+
+
 func ticks_until_free(fighter) -> int:
 	if fighter.state_interruptable and not fighter.busy_interrupt:
 		return 0
@@ -148,6 +171,8 @@ func ticks_until_free(fighter) -> int:
 	var hitstun = state.get("hitstun")
 	if hitstun != null:
 		left = int(hitstun) - int(state.current_tick) + 1
+		if _falls_helpless(state):
+			left = max(left, ticks_until_landing(fighter))
 	elif state.iasa_at >= 0:
 		left = int(state.iasa_at) - int(state.current_tick)
 	else:

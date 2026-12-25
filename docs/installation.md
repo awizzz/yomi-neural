@@ -8,4 +8,4 @@ The title screen then shows `YOMI NEURAL / Ready, start a match` on the left.
 
 Start a local match. The setup panel opens on top of it; Enter starts the AI, F8 pauses it and brings the panel back.
 
-If nothing shows up, the game's log (`%APPDATA%\YourOnlyMoveIsHUSTLE\logs`) should contain `YOMI Neural 0.0.21 loaded`.
+If nothing shows up, the game's log (`%APPDATA%\YourOnlyMoveIsHUSTLE\logs`) should contain `YOMI Neural 0.0.22 loaded`.

@@ -11,6 +11,9 @@ const PROJECTILE_REACH := 130.0
 const PROMISE_WEIGHT := 0.8
 const CHASE_REACH := 95.0
 const FASTEST_STRIKE := 5
+const FOLLOW_UPS := 4
+const SHORTEST_FOLLOW_UP := 20.0
+const STRIKING_DISTANCE := 32.0
 const OTHERS_KEPT := 3
 const LENIENCE := 24.0
 const DOUBT_COST := 25.0
@@ -146,6 +149,50 @@ func next_hits(fighter, count: int) -> Array:
 		if state.state_name == CANCEL:
 			hits.append({"name": CANCEL, "data": null, "extra": plain_extra(fighter)})
 	return hits
+
+
+# Moves that hit nobody but leave the fighter in a good place to hit from while
+# the rival is still helpless: dashes, jumps, teleports, hooks. A move with a
+# wheel can stop in front of them or go past.
+func follow_ups(fighter) -> Array:
+	var target = atlas.describe_target(fighter, fighter.opponent)
+	var deadline = judge.ticks_until_free(fighter.opponent)
+	var found = []
+	for state in catalog.legal_states(fighter):
+		if state.type == CharacterState.ActionType.Defense or state.state_name == CANCEL:
+			continue
+		var info = atlas.entry(fighter, state.state_name)
+		if info.empty() or atlas.can_hit(info) or info["free_at"] + FASTEST_STRIKE > deadline:
+			continue
+		var travel = Vector2(info["path_x"][-1], info["path_y"][-1])
+		var reach = travel.length()
+		if reach < SHORTEST_FOLLOW_UP:
+			continue
+		var goal = atlas.target_after(target, info["free_at"])
+		var price = info["free_at"] * 1.5 + judge.price(fighter, bars_used(state))
+		var ends = [travel]
+		if info["aimed"]:
+			ends = []
+			for side in [-STRIKING_DISTANCE, STRIKING_DISTANCE]:
+				var to = goal + Vector2(side, 0)
+				ends.append(to.normalized() * min(to.length(), reach))
+		for end in ends:
+			if goal.distance_to(end) > CHASE_REACH:
+				continue
+			var aim = end / reach
+			found.append([-goal.distance_to(end) - price, {
+				"name": state.state_name,
+				"data": settings.aimed_value(
+					fighter, state, Vector2(aim.x * fighter.get_opponent_dir(), aim.y)
+				),
+				"extra": plain_extra(fighter),
+				"contact": info["free_at"] + FASTEST_STRIKE,
+			}])
+	found.sort_custom(self, "_by_first")
+	var moves = []
+	for item in found.slice(0, min(FOLLOW_UPS, found.size()) - 1) if not found.empty() else []:
+		moves.append(item[1])
+	return moves
 
 
 # A way to follow a rival who was sent out of reach: the quickest move that
