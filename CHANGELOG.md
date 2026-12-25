@@ -6,7 +6,6 @@
 - the AI remembers which switches pay and tries those first;
 - same move, other settings: angle, distance, timing, free cancel, facing backwards, in combos too;
 - setups count for what they bring in later: orb, spark bomb, orbital laser, caltrops, grenade, 1000 cuts, sticky bomb;
-- the Cowboy draws his gun out of a slash, and is expected to;
 - armour, flight, hover, juke and stored momentum have a price, so they are not burnt for a trifle;
 - the orb is pushed and the laser steered towards the rival, and bombs go off when the rival is next to them, for both sides of a simulation;
 - `no-mercy` plays out 420 lines in at most 16 s, and never takes more than half of what the turn timer leaves;

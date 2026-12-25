@@ -42,20 +42,27 @@ Pricing bursts higher so they are saved for long combos was tried on 49 real tur
 
 ### 0.0.20 against 0.0.19
 
-Mirror matches at 80 lines a turn, new version against the old one.
+Mirror matches at 80 lines a turn, new version against the old one. The build as released:
 
 | | Won | Health left, minus the rival's |
 | --- | ---: | ---: |
-| Wizard | 4 of 4 | +352 |
-| Mutant | 5 of 6 | +402 |
-| Robot | 5 of 8 | +200 |
-| Ninja | 1 of 2 | -132 |
-| Cowboy | 3 of 9 | -114 |
-| All | 18 of 29 | +142, give or take 111 |
+| Cowboy | 2 of 3 | -26 |
+| Robot | 1 of 2 | -109 |
+| Ninja | 0 of 1 | -654 |
+| All | 3 of 6 | -158, give or take 167 |
 
-The values of the setups were corrected twice along the way, so some of these were played by slightly earlier builds. Not enough to call the Cowboy or the Ninja worse, but nothing says they are better either.
+That does not show it to be stronger than 0.0.19.
 
-Switches used per 100 turns by the new version, and by the old one in the same matches: orb pushed 15 and 1, hover 20 and 11 (Wizard), juke 6 and 1 (Mutant). The Robot flies 6 times, throws 5 grenades and calls 2 orbital lasers per 100 turns.
+Earlier builds, while the values were being set. Robot and Mutant were replayed on the same draws after a correction, so the second figure flatters them:
+
+| | Before the correction | After |
+| --- | ---: | ---: |
+| Robot | 2 of 6, -227 | 4 of 6, +302 |
+| Mutant | 1 of 5, -426 | 5 of 6, +402 |
+| Wizard | | 4 of 4, +352 |
+| Cowboy | | 1 of 6, -158 |
+
+The Cowboy never draws his gun out of a slash: none in 243 turns.
 
 ## Python core
 

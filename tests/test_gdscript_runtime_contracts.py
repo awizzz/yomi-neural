@@ -34,7 +34,9 @@ class DefaultsTests(unittest.TestCase):
             self.assertIn(f'"{level}"', source("ui/ConfigPanel.gd"))
 
     def test_playstyles_match_the_setup_panel(self):
-        styles = re.findall(r'^\t"(\w+)": \[', source("brain/Judge.gd"), re.M)
+        judge = source("brain/Judge.gd")
+        table = re.search(r"const PLAYSTYLES := \{(.*?)^\}", judge, re.M | re.S)[1]
+        styles = re.findall(r'^\t"(\w+)": \[', table, re.M)
         self.assertEqual(len(styles), 4)
         for style in styles:
             self.assertIn(f'"{style}"', source("ui/ConfigPanel.gd"))
