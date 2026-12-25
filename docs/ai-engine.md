@@ -40,6 +40,8 @@ Not covered: striking backwards on purpose, which came up 5 times among the hits
 
 A move is first listed with one or two sensible settings. Once the likely answers are known, the three front runners get the character's switches flipped one at a time, in every direction the panel allows, those with the best record first. The favourite then gets everything else: other angles, a shorter aim, both ends of a slider, block timings, free cancel, facing backwards. The first hit of a combo goes through the same thing.
 
+These are tried against the two likeliest answers only. Everywhere else they count as the original move does, and the one that comes out on top meets the other answers before it is played. Budget left after that goes into the pairs that were only estimated, and into the follow-ups against every answer.
+
 `MoveSettings.gd` reads all of that off the game's own panels, so a modded character's switches are found too. What the reflexes do with them is not: `Switches.gd` knows the orb, the laser, the grenade, the sticky bomb and the gas by name.
 
 ## Setups

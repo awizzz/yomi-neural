@@ -114,6 +114,7 @@ func _init() -> void:
 		"cancels_are_expected_from_those_who_cancel",
 		"switches_that_pay_are_tried_first",
 		"the_orb_is_sent_after_the_rival",
+		"a_variant_is_not_trusted_where_it_was_not_tried",
 		"a_full_gauge_is_cheap_to_spend",
 		"profiles_get_stronger",
 		"old_configs_move_to_the_search",
@@ -462,6 +463,18 @@ func test_switches_that_pay_are_tried_first() -> void:
 	check(offers < 30, "what never pays is hardly tried any more")
 	var right = switches.label_of({"juke_dir": {"x": 1, "y": 0}}, 1)
 	check(right == switches.label_of({"juke_dir": {"x": -1, "y": 0}}, -1), "towards the rival is the same on both sides")
+
+
+func test_a_variant_is_not_trusted_where_it_was_not_tried() -> void:
+	var brain = make("brain/Strategist.gd")
+	brain._columns = [0, 1, 2]
+	brain._rows = [{"name": "Safe"}, {"name": "Risky"}, {"name": "Risky", "parent": 1}]
+	brain._table = [{0: 20.0, 1: 20.0, 2: 20.0}, {0: 30.0, 1: 30.0, 2: -200.0}, {0: 45.0, 1: 45.0}]
+	var grid = brain._complete_grid([0, 1, 2])
+	check(grid[2] == [45.0, 45.0, -200.0], "a variant keeps the weak spot of its move")
+	brain._table[2][2] = 10.0
+	check(brain._complete_grid([2])[0][2] == 10.0, "until it is seen to cover it")
+	brain.release()
 
 
 func test_the_orb_is_sent_after_the_rival() -> void:

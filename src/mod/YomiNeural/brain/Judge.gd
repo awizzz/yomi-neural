@@ -16,9 +16,6 @@ const RESERVES := {
 }
 const BURST := 110.0
 const FUEL := 20.0
-# A gun already out, against someone who is free too: the shot lands four ticks
-# later, but nobody shoots by instinct at a rival who can still react.
-const STANCES := {"QuickerDraw": 30.0}
 const FEINT := 12.0
 const AIR_OPTION := 5.0
 # What having something out on the stage is still to bring in, once the exchange
@@ -102,7 +99,6 @@ func _side(fighter, other, hp_weight: float) -> float:
 	total -= float(max(0, fighter.penalty)) * SADNESS
 
 	var state = fighter.current_state()
-	total += STANCES.get(state.state_name, 0.0)
 	if state.is_hurt_state:
 		total -= HURT
 	total -= min(TEMPO_CAP, float(ticks_until_free(fighter))) * TEMPO_PER_TICK

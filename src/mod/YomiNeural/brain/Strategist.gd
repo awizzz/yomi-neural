@@ -40,6 +40,8 @@ const SWITCHES_TRIED := 6
 const SWITCH_SHARE := 0.2
 const SETTINGS_TRIED := 9
 const POLISH_SHARE := 0.15
+# Leaders in a row that may turn out to be worse than they looked.
+const CONFIRMED := 4
 # Working out a combo: answers to be ready for, lines checked against them.
 const COMBO_COLUMNS := 4
 const COMBOS_CHECKED := 4
@@ -104,6 +106,7 @@ var _table := []
 var _lines := {}
 var _line := []
 var _sharpened := {}
+var _thorough := false
 var _plan_ahead := {}
 var _known_moves := {}
 # Kept from one turn to the next, for each side: the rest of the combo under way
@@ -184,6 +187,7 @@ func decide(source_game, player_id: int, habits: Dictionary = {}, known_moves: D
 	_lines = {}
 	_sharpened = {}
 	_plan_ahead = {}
+	_thorough = false
 	for _row in _rows:
 		_table.append({})
 	_recall_plan(me, rival)
@@ -522,7 +526,7 @@ func _shortlist(size: int) -> Array:
 
 
 func _refine(me, rival):
-	var steps = ["_sharpen_lines", "_try_variants"]
+	var steps = ["_sharpen_lines", "_try_variants", "_confirm"]
 	if not rival.busy_interrupt:
 		steps.push_front("_look_for_counters")
 	# The favourite can change along the way, so it may be worth another round.
@@ -533,6 +537,46 @@ func _refine(me, rival):
 				yield(step, "completed")
 			if _aborted or is_out_of_budget():
 				return
+	# Time left: fewer guesses in the table, and follow-ups for every answer.
+	_thorough = true
+	steps.push_front("_fill_in")
+	var before = -1
+	while simulations > before:
+		before = simulations
+		for name in steps:
+			var step = call(name, me)
+			if step is GDScriptFunctionState:
+				yield(step, "completed")
+			if _aborted or is_out_of_budget():
+				return
+
+
+# Plays out what was only assumed about the options still in the running.
+func _fill_in(_me):
+	var jobs = []
+	for row in _leaders(SETTLED_BETWEEN):
+		for column in _columns:
+			if not _table[row].has(column):
+				jobs.append([row, column])
+	return _run(jobs)
+
+
+# Nothing is played on the strength of two answers: whatever leads meets the
+# others as well, and so does whatever takes its place.
+func _confirm(_me):
+	for _round in range(CONFIRMED):
+		var favourite = _leaders(1)[0]
+		var jobs = []
+		for column in _columns:
+			if not _table[favourite].has(column):
+				jobs.append([favourite, column])
+		if jobs.empty():
+			return
+		var step = _run(jobs)
+		if step is GDScriptFunctionState:
+			yield(step, "completed")
+		if _aborted or is_out_of_budget():
+			return
 
 
 # Shows the favourite to the answers that were left out. One that hurts it more
@@ -579,7 +623,7 @@ func _look_for_counters(_me):
 # The reflexes finish an exchange by instinct. The ones that matter most get
 # their follow-ups compared one by one.
 func _sharpen_lines(_me):
-	var tests = _columns.slice(0, 1) if _columns.size() > 1 else _columns
+	var tests = _columns.slice(0, 1) if _columns.size() > 1 and not _thorough else _columns
 	var done = 0
 	for rank in range(min(RANKS_SHARPENED, _rows.size())):
 		for column in tests:
@@ -699,6 +743,7 @@ func _vary(me, row: int, options: Array, until: int):
 		if variant.has("label"):
 			switches.learn(me, variant["label"], gain)
 		if gain > 1.0:
+			variant["parent"] = row
 			_rows.append(variant)
 			_table.append(cells)
 
@@ -774,6 +819,17 @@ func _staleness(option: Dictionary) -> float:
 	return _recent[my_id].count(option["name"]) * STALE_COST
 
 
+# What a row does against an answer. The same move with other settings is taken
+# to do no better than the original where it was not tried: picked for doing well
+# against two answers, it would otherwise look good against all of them.
+func _known(row: int, column: int):
+	while not _table[row].has(column):
+		if not _rows[row].has("parent"):
+			return null
+		row = _rows[row]["parent"]
+	return _table[row][column]
+
+
 # The table with every cell filled. A pair that was never played is assumed to
 # go the way that answer usually goes, shifted by how good the row looks.
 func _complete_grid(rows: Array) -> Array:
@@ -788,7 +844,11 @@ func _complete_grid(rows: Array) -> Array:
 		usual.append(known[(known.size() - 1) / 2] if not known.empty() else 0.0)
 	var grid = []
 	for row in rows:
-		var cells = _table[row]
+		var cells = {}
+		for column in _columns:
+			var value = _known(row, column)
+			if value != null:
+				cells[column] = value
 		var lead = 0.0
 		var known = 0
 		for index in range(_columns.size()):

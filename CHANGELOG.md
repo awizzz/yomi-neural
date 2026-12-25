@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.21
+
+- a move with other settings was tried against the two likeliest answers and assumed to do as well against the rest: it now keeps the weak spots of the original until it is seen to cover them, and whatever is about to be played meets every answer first;
+- the AI used to stop halfway through its budget at the higher levels; what is left now goes into playing out what was only assumed.
+
+No stronger than 0.0.19 in the tests so far, see `docs/benchmarks.md`.
+
 ## 0.0.20
 
 - every character's switches are tried with the front runners, in every direction: flight, armour, grenade, orb, hover, juke, stored momentum, hook, drive. Before, only the favourite got a few of them, and flying, juking or releasing momentum could never be aimed;

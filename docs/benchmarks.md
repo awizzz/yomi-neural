@@ -40,20 +40,33 @@ When the human was in the middle of a move (31 turns), its picks are worth 8 hit
 
 Pricing bursts higher so they are saved for long combos was tried on 49 real turns and dropped: above the current price the AI hardly bursts at all, and its bursts save 32 hit points each on average.
 
-### 0.0.20 against 0.0.19
+### 0.0.20 and 0.0.21 against 0.0.19
 
-Mirror matches at 80 lines a turn, new version against the old one. The build as released:
+Neither has been shown to be stronger than 0.0.19.
+
+Mirror matches at 80 lines a turn with 0.0.20 as released, on fresh draws. Stopped at 17 of the 30 planned, once the flaw fixed in 0.0.21 was found:
 
 | | Won | Health left, minus the rival's |
 | --- | ---: | ---: |
-| Cowboy | 2 of 3 | -26 |
-| Robot | 1 of 2 | -109 |
-| Ninja | 0 of 1 | -654 |
-| All | 3 of 6 | -158, give or take 167 |
+| Cowboy | 3 of 3 | +564 |
+| Wizard | 2 of 3 | +264 |
+| Mutant | 1 of 3 | -364 |
+| Robot | 1 of 4 | -366 |
+| Ninja | 1 of 4 | -790 |
+| All | 8 of 17 | -190, give or take 166 |
 
-That does not show it to be stronger than 0.0.19.
+Six more on another set of draws: 3 won, -158, give or take 167. With the fix, before the budget was used in full: 3 of 6, -22, give or take 364.
 
-Earlier builds, while the values were being set. Robot and Mutant were replayed on the same draws after a correction, so the second figure flatters them:
+Matches are too noisy to tell two close versions apart, so 0.0.21 was also compared turn by turn, on matches played online against people. Both versions choose from the same position at 420 lines, and the choice is played out against what the rival really did, then against what the rival would rather do. Health won or lost per turn, 0.0.21 minus 0.0.19, on four matches of eight:
+
+| | Turns | Real answer | Likely answers |
+| --- | ---: | ---: | ---: |
+| Free to act | 150 | +4.1, give or take 6.4 | -3.9, give or take 6.4 |
+| Being hit | 47 | -4.9, give or take 3.3 | -19.0, give or take 11.8 |
+
+This only sees the exchange at hand, not what a setup brings in later.
+
+Earlier builds of 0.0.20, while the values were being set. Robot and Mutant were replayed on the same draws after a correction, so the second figure flatters them:
 
 | | Before the correction | After |
 | --- | ---: | ---: |
@@ -62,7 +75,7 @@ Earlier builds, while the values were being set. Robot and Mutant were replayed 
 | Wizard | | 4 of 4, +352 |
 | Cowboy | | 1 of 6, -158 |
 
-The Cowboy never draws his gun out of a slash: none in 243 turns.
+The Cowboy never draws his gun out of a slash.
 
 ## Python core
 
