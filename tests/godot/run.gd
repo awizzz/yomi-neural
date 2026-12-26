@@ -155,6 +155,8 @@ func _init() -> void:
 		"the_orb_is_sent_after_the_rival",
 		"a_variant_is_not_trusted_where_it_was_not_tried",
 		"what_comes_after_their_turn_is_a_guess",
+		"a_far_off_knockout_is_not_banked_on",
+		"a_lead_is_played_safe",
 		"nobody_acts_before_they_land",
 		"the_cowboy_plays_what_he_learned",
 		"a_full_gauge_is_cheap_to_spend",
@@ -531,21 +533,54 @@ func test_what_comes_after_their_turn_is_a_guess() -> void:
 	# I am in the middle of a slow move, they are free to answer it.
 	rival.busy_interrupt = false
 	judge.value = 10.0
-	brain.note_say(me, rival)
+	brain.note_turn(me, rival)
 	judge.value = 110.0
-	check(abs(brain.verdict(me, rival) - 30.0) < 0.01, "a gain after their turn is mostly hope")
+	check(abs(brain.verdict(me, rival) - 22.0) < 0.01, "a gain after their turn is mostly hope")
 	judge.value = 5000.0
 	check(brain.verdict(me, rival) < 200.0, "even a knockout")
 	judge.value = -90.0
-	check(brain.verdict(me, rival) == -90.0, "what it costs me counts in full")
+	check(abs(brain.verdict(me, rival) + 50.0) < 0.01, "what it costs me is no hope")
 	# Then I get a turn while they are tied up, things look great, and it fails.
 	rival.busy_interrupt = true
 	me.busy_interrupt = false
 	judge.value = 400.0
-	brain.note_say(me, rival)
+	brain.note_turn(me, rival)
 	judge.value = 0.0
 	check(brain.verdict(me, rival) < 80.0, "a hope built on a hope is still a hope")
 	brain.release()
+
+
+func test_a_far_off_knockout_is_not_banked_on() -> void:
+	var brain = make("brain/Strategist.gd")
+	var judge = FakeScore.new()
+	brain.judge = judge
+	var me = FakeFaller.new()
+	var rival = FakeFaller.new()
+	me.busy_interrupt = false
+	rival.busy_interrupt = false
+	var got = []
+	for turns in [0, 1, 3]:
+		brain.start_line()
+		judge.value = 100.0
+		for _turn in range(turns):
+			brain.note_turn(me, rival)
+		judge.value = 1100.0
+		got.append(brain.verdict(me, rival))
+	check(got[0] == 1100.0, "a knockout with the first hit is a sure thing")
+	check(got[1] > got[2] and got[2] > 100.0, "each turn it takes makes it less likely")
+	check(got[2] < 400.0, "three turns away it is hardly worth a burst")
+	brain.release()
+
+
+func test_a_lead_is_played_safe() -> void:
+	var judge = make("brain/Judge.gd")
+	var even = judge._odds(1900.0, 1900.0)
+	check(abs(even - 0.5) < 0.001, "nobody is ahead")
+	var ahead = judge._odds(758.0, 554.0)
+	check(ahead > 0.65 and ahead < 0.76, "358 against 154 wins about seven times in ten")
+	check(ahead > 2.0 * (1.0 - ahead), "so there is more to lose than to gain")
+	check(judge._doom(358, 200.0) > 4.0 * judge._doom(358, 0.0), "a big hit can end it")
+	check(judge._doom(1500, 300.0) < 0.05, "not at full health though")
 
 
 func test_nobody_acts_before_they_land() -> void:

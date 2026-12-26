@@ -14,7 +14,7 @@ const RESERVES := {
 	"hover_left": [20.0, 1200.0],
 	"momentum_stores": [15.0, 1.0],
 }
-const BURST := 110.0
+const BURST := 140.0
 const FUEL := 20.0
 const FEINT := 12.0
 const AIR_OPTION := 5.0
@@ -42,13 +42,17 @@ const LONGEST_FALL := 90
 const CORNER := 26.0
 const CORNER_RANGE := 260.0
 const SADNESS := 0.5
-const KNOCKOUT := 5000.0
 const RANGE := 400.0
-# A simulation finishes combos by instinct. Real ones go further: over five
-# recorded matches players took half as much again out of the AI as it had
-# expected, and the AI a little more than it had planned.
-const TAKEN_BEYOND := 0.45
-const DEALT_BEYOND := 0.15
+# How a lead turns into a win. 210 exchanges from 15 online matches, drawn again
+# and again until someone is out, give odds of (mine / theirs) ^ 2.8 with 400 added
+# to the health of both. Reserves usually make up 170 of those.
+const SWING := 2.8
+const CUSHION := 230.0
+const LEAST := 40.0
+# How often someone does not live through the exchange, by the damage expected.
+# From the same matches: an exchange can always turn out far worse than it looks.
+const SCARE := 33.0
+const DREAD := 0.62
 
 # [weight of damage dealt, weight of damage taken, pull towards the rival]
 const PLAYSTYLES := {
@@ -61,6 +65,9 @@ const PLAYSTYLES := {
 var _style = PLAYSTYLES["balanced"]
 var _my_hp := 0
 var _their_hp := 0
+# Points for a certain win: as many as it takes for a point to be worth about one
+# hit point, given where both stand.
+var _stake := 1.0
 
 
 func set_playstyle(name: String) -> void:
@@ -71,31 +78,47 @@ func set_playstyle(name: String) -> void:
 func begin_turn(me, rival) -> void:
 	_my_hp = int(me.hp)
 	_their_hp = int(rival.hp)
+	var mine = max(LEAST, CUSHION + _side(me, rival, float(_my_hp), true))
+	var theirs = max(LEAST, CUSHION + _side(rival, me, float(_their_hp), true))
+	var odds = _odds(mine, theirs)
+	_stake = 2.0 / (SWING * odds * (1.0 - odds) * (1.0 / mine + 1.0 / theirs))
 
 
-# `lasting` leaves out what is over in a moment: being hit, being tied up.
+# The chances to win from here, in points. `lasting` leaves out what is over in a
+# moment: being hit, being tied up.
 func score(me, rival, lasting := false) -> float:
 	if me.hp <= 0 or rival.hp <= 0:
 		if me.hp <= 0 and rival.hp <= 0:
-			return 0.0
-		return -KNOCKOUT + rival_damage(rival) if me.hp <= 0 else KNOCKOUT + float(me.hp)
+			return _stake * 0.5
+		return 0.0 if me.hp <= 0 else _stake
+	var taken = float(_my_hp - me.hp)
+	var dealt = float(_their_hp - rival.hp)
 	var gap = abs(float(me.get_pos().x - rival.get_pos().x))
-	return (
-		_side(me, rival, _style[1], lasting)
-		- _side(rival, me, _style[0], lasting)
-		- min(gap, RANGE) / RANGE * _style[2]
-		- max(0, _my_hp - me.hp) * TAKEN_BEYOND
-		+ max(0, _their_hp - rival.hp) * DEALT_BEYOND
-	)
+	var mine = _side(me, rival, _my_hp - taken * _style[1], lasting)
+	mine -= min(gap, RANGE) / RANGE * _style[2]
+	var theirs = _side(rival, me, _their_hp - dealt * _style[0], lasting)
+	var odds = _odds(max(LEAST, CUSHION + mine), max(LEAST, CUSHION + theirs))
+	odds += (1.0 - odds) * _doom(_their_hp, dealt)
+	return _stake * odds * (1.0 - _doom(_my_hp, taken))
 
 
-func rival_damage(rival) -> float:
-	return float(rival.MAX_HEALTH - rival.hp)
+# The chances to win, from 0 to 1, that so many points stand for.
+func odds(points: float) -> float:
+	return clamp(points / _stake, 0.0, 1.0)
+
+
+func _odds(mine: float, theirs: float) -> float:
+	return 1.0 / (1.0 + pow(theirs / mine, SWING))
+
+
+func _doom(hp: int, damage: float) -> float:
+	var ratio = hp / (SCARE + DREAD * max(0.0, damage))
+	return 1.0 / (1.0 + ratio * ratio)
 
 
 # Everything that is good for `fighter`, whoever that is.
-func _side(fighter, other, hp_weight: float, lasting: bool) -> float:
-	var total = float(fighter.hp) * hp_weight
+func _side(fighter, other, hp: float, lasting: bool) -> float:
+	var total = hp
 	total += reserve(fighter.supers_available + float(fighter.super_meter) / fighter.MAX_SUPER_METER)
 	total += min(1, fighter.bursts_available) * BURST
 	total += float(fighter.feints) * FEINT

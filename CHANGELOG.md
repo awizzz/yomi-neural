@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.0.25
+
+- the AI plays for the win, not for the knockout. What an exchange is worth is now a chance to win, worked out from real matches: ahead, it stops gambling its lead on one hit;
+- a knockout or a long combo that takes several turns to come counts less with every turn, because real opponents get out of it. In 15 online matches one that was due three turns later or more came 4 times in 19;
+- low on health, it takes into account that the next exchange can be the last;
+- bursts are worth more, and are no longer spent on a knockout that is only hoped for;
+- combos are checked against someone who changes direction and keeps to it;
+- the panel shows the chances to win with each candidate instead of a bare score.
+
 ## 0.0.24
 
 - the Cowboy learns from playing: 1475 scraps showed which of his moves turn out better or worse than the simulations say, and the AI now takes that into account. The Impale teleport it threw all the time is worth far less than it thought, dashing in and spot dodging are worth more. The other four play as before;

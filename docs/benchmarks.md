@@ -40,6 +40,29 @@ When the human was in the middle of a move (31 turns), its picks are worth 8 hit
 
 Pricing bursts higher so they are saved for long combos was tried on 49 real turns and dropped: above the current price the AI hardly bursts at all, and its bursts save 32 hit points each on average.
 
+### 0.0.25 against 0.0.24
+
+An online match lost from 683 health against 154 is what started this: a burst spent on a knockout that never came, then an Impale at a rival who was free to parry it. Same match, same turns: 0.0.25 keeps its burst in the first case and picks something else than the Impale in the second. It still spends the other burst of that match, the one that cancels a missed uppercut.
+
+Three times as many lines a turn would not have helped 0.0.24: on 13 turns of that match it changed the pick five times, and not on the Impale that lost it.
+
+Mirror duels with all five characters at 60 lines a turn, each random situation played once from either side until someone is out:
+
+| Health at the start | Duels | Won by 0.0.25 |
+| --- | ---: | ---: |
+| 120 to 900 | 117 | 62%, give or take 4 |
+| 1000 to 1500 | 23 | 57%, give or take 11 |
+
+| | Won, both tables together |
+| --- | ---: |
+| Cowboy | 21 of 32 |
+| Ninja | 19 of 29 |
+| Robot | 16 of 26 |
+| Wizard | 16 of 27 |
+| Mutant | 13 of 26 |
+
+The number of duels was not fixed beforehand: they ran until the time set aside was up. Combos bring in as much as before: 198 damage against 192 on 22 openings from real matches (+7, give or take 26).
+
 ### 0.0.24 against 0.0.23, Cowboy only
 
 The Cowboy now corrects his simulations with what he learned from playing, see `docs/ai-engine.md`. Matches are too noisy to judge that, so most of the test is made of scraps: a random situation, 240 ticks, health won minus health lost by the new version. Every version tried is listed.

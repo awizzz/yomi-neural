@@ -115,7 +115,11 @@ func _play(brain, parent: Dictionary, move: Dictionary, answer = null) -> Dictio
 	}
 	var trail = []
 	brain.combos.note(trail, me, move)
-	brain.says = []
+	brain.start_line()
+	if parent.has("stock"):
+		brain.worth = parent["stock"][0]
+		brain.last_score = parent["stock"][1]
+		brain.depth = parent["stock"][2]
 	_advance(brain, me, rival, move, answer)
 	var score = -INF
 	# A combo ends where the rival gets to act: past that, looking for the best way
@@ -130,6 +134,8 @@ func _play(brain, parent: Dictionary, move: Dictionary, answer = null) -> Dictio
 		node["detours"] = brain.reflexes.follow_ups(me)
 		_seen.append(node)
 		score = brain.verdict(me, rival)
+		var stock = brain.judge.score(me, rival)
+		node["stock"] = [score, stock, brain.depth + 1]
 	# Instinct plays the rest: a first idea of how far this can go. Unless it is
 	# better to stop here.
 	var moves = node["moves"]
@@ -166,7 +172,7 @@ func _advance(brain, me, rival, move: Dictionary, answer) -> void:
 		and brain.sim.turn_is_open()
 		and not brain.sim.work.game_finished
 	):
-		brain.note_say(me, rival)
+		brain.note_turn(me, rival)
 		brain.sim.queue_action(brain.my_id, brain.reflexes.hold(me))
 		brain.sim.queue_action(brain.their_id, brain.reflexes.respond(rival))
 		played += brain.sim.advance(LONGEST_MOVE - played)

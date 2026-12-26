@@ -91,6 +91,7 @@ func options(
 			held["extra"]["DI"] = {
 				"x": int(round(wheel[index][0] * towards)), "y": int(round(wheel[index][1])),
 			}
+			held["wheel"] = wheel[index]
 			if wheel[index].size() > 2:
 				held["chance"] = wheel[index][2]
 			list.append(held)

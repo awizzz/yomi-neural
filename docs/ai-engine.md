@@ -79,7 +79,7 @@ What the switches spend (armour, flight, hover, juke, stored momentum) has a pri
 
 ## Combos
 
-When the rival cannot act, there is nothing to guess: what counts is how far the combo goes. `ComboFinder.gd` plays the next hit, sets the most promising positions aside, plays the next hit from each of them, and so on. The line is planned for the DI this opponent uses most, then the best ones are checked against their other habits and a burst.
+When the rival cannot act, there is nothing to guess: what counts is how far the combo goes. `ComboFinder.gd` plays the next hit, sets the most promising positions aside, plays the next hit from each of them, and so on. The line is planned for the DI this opponent uses most, then the best ones are checked against a burst and against someone who goes another way and keeps going that way.
 
 The line is remembered: next turn, its next hit goes on the list with the rest attached.
 
@@ -87,11 +87,35 @@ What each hit leads to goes into `ComboBook.gd`, so the reflexes learn that a ja
 
 ## The score
 
-`Judge.gd` counts in hit points: health, meter, bursts, free cancels, frames until free, being cornered, being in hitstun. The first super bar in reserve is worth 40, the ninth nothing, so a full gauge gets spent. Damage taken since the start of the turn counts 45% more and damage dealt 15% more, because instinct cuts combos short: over five recorded matches, that is how far real ones went beyond the simulated ones. The playstyle changes how much damage taken weighs against damage dealt, and how much the AI wants to be close.
+`Judge.gd` works out the chances to win from where an exchange ends, and turns them into points: about one per hit point, given where both stand at the start of the turn.
+
+Each side has its health plus what else it holds, in hit points: meter, burst, free cancels, frames until free, being cornered, being in hitstun. The first super bar in reserve is worth 40, the ninth nothing, so a full gauge gets spent. A burst is worth 140, which is what the scraps behind the Cowboy's lessons came to. The playstyle changes how much damage taken weighs against damage dealt, and how much the AI wants to be close.
+
+The odds are (mine / theirs) ^ 2.8, with 400 added to the health of both. That curve comes from the 210 exchanges of 15 online matches, drawn at random over and over until one side is out:
+
+| My health | Rival at 200 | 450 | 1000 | 1500 |
+| ---: | ---: | ---: | ---: | ---: |
+| 200 | 51% | 30% | 8% | 2% |
+| 450 | 70% | 50% | 19% | 7% |
+| 1000 | 92% | 81% | 50% | 27% |
+| 1500 | 98% | 93% | 73% | 50% |
+
+So a lead is played safe and a deficit is not: at 358 against 154, a knockout wins 30 points in a hundred and dying loses 70. Until 0.0.24 a knockout was worth 5000 points wherever the match stood, and the AI threw leads away for a chance at one.
+
+An exchange can turn out worse than it looks. From the same matches, someone at `hp` who is expected to lose `d` in it does not live through it with odds of 1 to (hp / (33 + 0.62 d))². Both sides get that added.
+
+### How far to believe a simulation
+
+Past the first pair of actions, instinct plays both sides, and the further it goes the less it is worth. 1171 pairs of actions from 15 online matches were played out and compared with what followed:
+
+- a knockout that came with the first pair always happened (13 of 13), one turn later 7 of 12, two turns later 4 of 9, after that 4 of 19;
+- in combos, forecasts follow what really happened much better when each turn counts for 30 to 60% of the one before (r² from 0.35 to 0.38) than when all count the same (0.21).
+
+So each turn counts for 60% of the one before, for gains and losses alike.
 
 ### Whose turn it is
 
-Past the first pair of actions, instinct plays both sides. That is fine while one of them is helpless. It is not once a fighter can act while the other is tied up in a slow move: a person sees the move coming and picks the best answer, instinct does not. So the score is noted at that moment, and whatever is gained past it counts for a fifth, 600 hit points at most. The same goes the other way round for losses, and it holds whether the one who cannot act is tied up in a move or being hit. When both get their say one after the other, the first casts doubt on all that follows. The search for a combo stops at that point as well: past it, it would only pick the most flattering guess.
+There is worse once a fighter can act while the other is tied up in a slow move: a person sees the move coming and picks the best answer, instinct does not. So the score is noted at that moment, and whatever is gained past it counts for a fifth, 600 points at most. The same goes the other way round for losses, and it holds whether the one who cannot act is tied up in a move or being hit. When both get their say one after the other, the first casts doubt on all that follows. The search for a combo stops at that point as well: past it, it would only pick the most flattering guess.
 
 The fifth comes from 1016 actions in 13 online matches, each played out against what the rival really did and compared with what followed. Free to act, the AI expected 111 hit points on average from such gains and got 8. With the correction, the link between the score of an option and what it really brought went from 0.15 to 0.28 (0.18 to 0.37 on the AI's own moves).
 

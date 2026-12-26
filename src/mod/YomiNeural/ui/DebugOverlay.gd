@@ -87,9 +87,10 @@ func _render() -> void:
 	if candidates is Array and not candidates.empty():
 		lines.append("Candidates:")
 		for item in candidates:
-			lines.append("  %s [%s] %.2f" % [
-				item.get("name", "?"),
-				item.get("category", "?"),
-				float(item.get("score", 0.0)),
+			var worth = "%.2f" % float(item.get("score", 0.0))
+			if item.has("odds"):
+				worth = "%.0f%% to win" % (float(item["odds"]) * 100.0)
+			lines.append("  %s [%s] %s" % [
+				item.get("name", "?"), item.get("category", "?"), worth
 			])
 	label.text = PoolStringArray(lines).join("\n")

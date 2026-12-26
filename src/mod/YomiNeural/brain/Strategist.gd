@@ -46,6 +46,10 @@ const CONFIRMED := 4
 # Measured on 1016 actions from 13 online matches: the share that makes forecasts
 # closest to what happened, and the most that such a guess can count for.
 const TRUST := 0.2
+# What each further turn of an exchange is worth next to the one before. In 15
+# online matches a knockout that was there at once always came, 7 in 12 one turn
+# later, 4 in 9 two turns later, 4 in 19 after that.
+const FAITH := 0.6
 const LARGEST_HOPE := 600.0
 const MINE := 1
 const THEIRS := 2
@@ -114,8 +118,13 @@ var _table := []
 var _lines := {}
 var _line := []
 # When each side first got to choose while the other could not, in that order:
-# [whose turn, the score at that point].
+# [whose turn, what the exchange was worth at that point].
 var says := []
+# The exchange so far: what it is worth, each turn counting less than the one
+# before, the last score, and how many turns it took.
+var worth := 0.0
+var last_score := 0.0
+var depth := 0
 # What experience adds to each move this turn.
 var lessons := {}
 var _sharpened := {}
@@ -885,7 +894,7 @@ func _complete_grid(rows: Array) -> Array:
 # replaces my first follow-ups. Leaves what I ended up doing in _line.
 func _simulate(mine: Dictionary, theirs: Dictionary, script: Array = []) -> float:
 	simulations += 1
-	says = []
+	start_line()
 	sim.rewind()
 	var me = sim.fighter(my_id)
 	var rival = sim.fighter(their_id)
@@ -895,16 +904,32 @@ func _simulate(mine: Dictionary, theirs: Dictionary, script: Array = []) -> floa
 	combos.note(their_trail, rival, theirs)
 	sim.queue_action(my_id, mine)
 	sim.queue_action(their_id, theirs)
+	# Someone who goes another way keeps going that way.
+	var usual = reflexes.rival_di
+	if theirs.has("wheel"):
+		reflexes.rival_di = theirs["wheel"]
 	_line = let_it_settle(me, rival, my_trail, their_trail, script)
+	reflexes.rival_di = usual
 	combos.learn(me, my_trail)
 	combos.learn(rival, their_trail)
 	return verdict(me, rival)
 
 
-# From the moment one side can act while the other is tied up in a move, or being
-# hit, what instinct plays out is a guess: they see it coming and pick something
-# better. Keeps how things stood then.
-func note_say(me, rival) -> void:
+func start_line() -> void:
+	says = []
+	worth = 0.0
+	last_score = 0.0
+	depth = 0
+
+
+# A turn has come: takes stock. From the moment one side can act while the other
+# is tied up in a move, or being hit, what instinct plays out is a guess: they see
+# it coming and pick something better. Keeps how things stood then.
+func note_turn(me, rival) -> void:
+	var score = judge.score(me, rival)
+	worth = _worth_with(score)
+	last_score = score
+	depth += 1
 	if me.busy_interrupt == rival.busy_interrupt:
 		return
 	var whose = MINE if rival.busy_interrupt else THEIRS
@@ -912,14 +937,20 @@ func note_say(me, rival) -> void:
 		if say[0] == whose:
 			return
 	var stuck = rival if whose == MINE else me
-	says.append([whose, judge.score(me, rival, bool(stuck.current_state().is_hurt_state))])
+	if stuck.current_state().is_hurt_state:
+		score = judge.score(me, rival, true)
+	says.append([whose, worth + (score - last_score) * pow(FAITH, depth - 1)])
+
+
+func _worth_with(score: float) -> float:
+	return score if depth == 0 else worth + (score - last_score) * pow(FAITH, depth)
 
 
 # What a simulation is worth. Whatever I gain after they had their say, or lose
 # after I had mine, hardly ever happens in real matches. The first to choose casts
 # doubt on everything that follows, the other one's say included.
 func verdict(me, rival) -> float:
-	var value = judge.score(me, rival)
+	var value = _worth_with(judge.score(me, rival))
 	for index in range(says.size() - 1, -1, -1):
 		var change = value - says[index][1]
 		if says[index][0] == THEIRS and change > 0.0:
@@ -943,7 +974,7 @@ func let_it_settle(me, rival, my_trail := [], their_trail := [], script := []) -
 			follow_ups += 1
 			if follow_ups > MAX_FOLLOW_UPS or _is_settled(me, rival):
 				break
-			note_say(me, rival)
+			note_turn(me, rival)
 			var my_next = reflexes.respond(me)
 			if not me.busy_interrupt and rival.busy_interrupt:
 				if line.size() < script.size() and is_legal(me, script[line.size()]):
@@ -1045,6 +1076,7 @@ func _settle() -> Dictionary:
 			"name": _rows[item[1]]["name"],
 			"category": _rows[item[1]]["kind"],
 			"score": item[0],
+			"odds": judge.odds(item[0]),
 		})
 	if option["name"] != "Continue":
 		var recent = _recent[my_id]
