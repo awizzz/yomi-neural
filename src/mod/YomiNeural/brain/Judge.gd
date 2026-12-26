@@ -73,15 +73,16 @@ func begin_turn(me, rival) -> void:
 	_their_hp = int(rival.hp)
 
 
-func score(me, rival) -> float:
+# `lasting` leaves out what is over in a moment: being hit, being tied up.
+func score(me, rival, lasting := false) -> float:
 	if me.hp <= 0 or rival.hp <= 0:
 		if me.hp <= 0 and rival.hp <= 0:
 			return 0.0
 		return -KNOCKOUT + rival_damage(rival) if me.hp <= 0 else KNOCKOUT + float(me.hp)
 	var gap = abs(float(me.get_pos().x - rival.get_pos().x))
 	return (
-		_side(me, rival, _style[1])
-		- _side(rival, me, _style[0])
+		_side(me, rival, _style[1], lasting)
+		- _side(rival, me, _style[0], lasting)
 		- min(gap, RANGE) / RANGE * _style[2]
 		- max(0, _my_hp - me.hp) * TAKEN_BEYOND
 		+ max(0, _their_hp - rival.hp) * DEALT_BEYOND
@@ -93,7 +94,7 @@ func rival_damage(rival) -> float:
 
 
 # Everything that is good for `fighter`, whoever that is.
-func _side(fighter, other, hp_weight: float) -> float:
+func _side(fighter, other, hp_weight: float, lasting: bool) -> float:
 	var total = float(fighter.hp) * hp_weight
 	total += reserve(fighter.supers_available + float(fighter.super_meter) / fighter.MAX_SUPER_METER)
 	total += min(1, fighter.bursts_available) * BURST
@@ -102,10 +103,10 @@ func _side(fighter, other, hp_weight: float) -> float:
 	total += float(fighter.air_movements_left) * AIR_OPTION
 	total -= float(max(0, fighter.penalty)) * SADNESS
 
-	var state = fighter.current_state()
-	if state.is_hurt_state:
-		total -= HURT
-	total -= min(TEMPO_CAP, float(ticks_until_free(fighter))) * TEMPO_PER_TICK
+	if not lasting:
+		if fighter.current_state().is_hurt_state:
+			total -= HURT
+		total -= min(TEMPO_CAP, float(ticks_until_free(fighter))) * TEMPO_PER_TICK
 
 	var here = fighter.get_pos()
 	var wall_behind = float(fighter.stage_width) - abs(float(here.x))

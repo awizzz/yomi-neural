@@ -90,7 +90,7 @@ What each hit leads to goes into `ComboBook.gd`, so the reflexes learn that a ja
 
 ### Whose turn it is
 
-Past the first pair of actions, instinct plays both sides. That is fine while one of them is helpless. It is not once a fighter can act while the other is tied up in a slow move: a person sees the move coming and picks the best answer, instinct does not. So the score is noted at that moment, and whatever is gained past it counts for a fifth, 600 hit points at most. The same goes the other way round for losses.
+Past the first pair of actions, instinct plays both sides. That is fine while one of them is helpless. It is not once a fighter can act while the other is tied up in a slow move: a person sees the move coming and picks the best answer, instinct does not. So the score is noted at that moment, and whatever is gained past it counts for a fifth, 600 hit points at most. The same goes the other way round for losses, and it holds whether the one who cannot act is tied up in a move or being hit. When both get their say one after the other, the first casts doubt on all that follows. The search for a combo stops at that point as well: past it, it would only pick the most flattering guess.
 
 The fifth comes from 1016 actions in 13 online matches, each played out against what the rival really did and compared with what followed. Free to act, the AI expected 111 hit points on average from such gains and got 8. With the correction, the link between the score of an option and what it really brought went from 0.15 to 0.28 (0.18 to 0.37 on the AI's own moves).
 

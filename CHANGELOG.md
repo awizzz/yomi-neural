@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.0.23
+
+- a drawn gun is taken seriously: the AI used to run at a Cowboy with a dashing grab from the other side of the stage, take the bullet, and count on him doing something silly next;
+- what follows the rival's turn is doubted when the AI is the one being hit too, and when both sides had a say in turn, in the order it happened;
+- the search for a combo stops where the rival gets to act.
+
 ## 0.0.22
 
 - the AI no longer banks on what comes after its rival had a chance to react. Instinct played that part badly for them, so slow moves such as the Cowboy's Impale looked safe and dropped combos looked like knockouts. In 13 online matches only 7% of those gains came true; they now count for a fifth;

@@ -46,6 +46,8 @@ const CONFIRMED := 4
 # closest to what happened, and the most that such a guess can count for.
 const TRUST := 0.2
 const LARGEST_HOPE := 600.0
+const MINE := 1
+const THEIRS := 2
 # Working out a combo: answers to be ready for, lines checked against them.
 const COMBO_COLUMNS := 4
 const COMBOS_CHECKED := 4
@@ -109,9 +111,9 @@ var _table := []
 # that were nearly picked instead.
 var _lines := {}
 var _line := []
-# The score when each side first got to choose while the other could not.
-var their_say = null
-var my_say = null
+# When each side first got to choose while the other could not, in that order:
+# [whose turn, the score at that point].
+var says := []
 var _sharpened := {}
 var _thorough := false
 var _plan_ahead := {}
@@ -876,8 +878,7 @@ func _complete_grid(rows: Array) -> Array:
 # replaces my first follow-ups. Leaves what I ended up doing in _line.
 func _simulate(mine: Dictionary, theirs: Dictionary, script: Array = []) -> float:
 	simulations += 1
-	their_say = null
-	my_say = null
+	says = []
 	sim.rewind()
 	var me = sim.fighter(my_id)
 	var rival = sim.fighter(their_id)
@@ -893,29 +894,31 @@ func _simulate(mine: Dictionary, theirs: Dictionary, script: Array = []) -> floa
 	return verdict(me, rival)
 
 
-# From the moment one side can act while the other is tied up in a move, what
-# instinct plays out is a guess: they see it coming and pick something better.
-# Keeps how things stood then.
+# From the moment one side can act while the other is tied up in a move, or being
+# hit, what instinct plays out is a guess: they see it coming and pick something
+# better. Keeps how things stood then.
 func note_say(me, rival) -> void:
 	if me.busy_interrupt == rival.busy_interrupt:
 		return
-	var stuck = me if me.busy_interrupt else rival
-	if stuck.current_state().is_hurt_state:
-		return
-	if stuck == me and their_say == null:
-		their_say = judge.score(me, rival)
-	elif stuck == rival and my_say == null:
-		my_say = judge.score(me, rival)
+	var whose = MINE if rival.busy_interrupt else THEIRS
+	for say in says:
+		if say[0] == whose:
+			return
+	var stuck = rival if whose == MINE else me
+	says.append([whose, judge.score(me, rival, bool(stuck.current_state().is_hurt_state))])
 
 
 # What a simulation is worth. Whatever I gain after they had their say, or lose
-# after I had mine, hardly ever happens in real matches.
+# after I had mine, hardly ever happens in real matches. The first to choose casts
+# doubt on everything that follows, the other one's say included.
 func verdict(me, rival) -> float:
 	var value = judge.score(me, rival)
-	if their_say != null and value > their_say:
-		return their_say + TRUST * min(value - their_say, LARGEST_HOPE)
-	if my_say != null and value < my_say:
-		return my_say - TRUST * min(my_say - value, LARGEST_HOPE)
+	for index in range(says.size() - 1, -1, -1):
+		var change = value - says[index][1]
+		if says[index][0] == THEIRS and change > 0.0:
+			value = says[index][1] + TRUST * min(change, LARGEST_HOPE)
+		elif says[index][0] == MINE and change < 0.0:
+			value = says[index][1] + TRUST * change
 	return value
 
 

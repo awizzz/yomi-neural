@@ -115,12 +115,17 @@ func _play(brain, parent: Dictionary, move: Dictionary, answer = null) -> Dictio
 	}
 	var trail = []
 	brain.combos.note(trail, me, move)
-	brain.their_say = parent.get("their_say")
-	brain.my_say = null
+	brain.says = []
 	_advance(brain, me, rival, move, answer)
-	node["their_say"] = brain.their_say
 	var score = -INF
-	if brain.sim.turn_is_open() and rival.busy_interrupt and not me.busy_interrupt:
+	# A combo ends where the rival gets to act: past that, looking for the best way
+	# on would only find the most flattering guess.
+	if (
+		brain.says.empty()
+		and brain.sim.turn_is_open()
+		and rival.busy_interrupt
+		and not me.busy_interrupt
+	):
 		node["next"] = brain.reflexes.next_hits(me, NEXT_HITS)
 		node["detours"] = brain.reflexes.follow_ups(me)
 		_seen.append(node)

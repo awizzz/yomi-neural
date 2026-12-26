@@ -106,7 +106,7 @@ class FakeFaller:
 class FakeScore:
 	extends Reference
 	var value := 0.0
-	func score(_me, _rival) -> float:
+	func score(_me, _rival, _lasting := false) -> float:
 		return value
 
 
@@ -537,6 +537,13 @@ func test_what_comes_after_their_turn_is_a_guess() -> void:
 	check(brain.verdict(me, rival) < 200.0, "even a knockout")
 	judge.value = -90.0
 	check(brain.verdict(me, rival) == -90.0, "what it costs me counts in full")
+	# Then I get a turn while they are tied up, things look great, and it fails.
+	rival.busy_interrupt = true
+	me.busy_interrupt = false
+	judge.value = 400.0
+	brain.note_say(me, rival)
+	judge.value = 0.0
+	check(brain.verdict(me, rival) < 80.0, "a hope built on a hope is still a hope")
 	brain.release()
 
 

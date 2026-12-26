@@ -40,6 +40,20 @@ When the human was in the middle of a move (31 turns), its picks are worth 8 hit
 
 Pricing bursts higher so they are saved for long combos was tried on 49 real turns and dropped: above the current price the AI hardly bursts at all, and its bursts save 32 hit points each on average.
 
+### 0.0.23 against 0.0.22
+
+Twenty mirror matches at 120 lines a turn, on fresh draws: 8 won, +28 health a match, give or take 174. Even. The AI's own Cowboy hardly ever shoots, so these matches say nothing about what the change is for, only that nothing broke.
+
+What it is for was checked on the online matches. In six of them the rival played the Cowboy, and his gun opened 7 exchanges that cost the AI 1174 health, a fifth of all it lost. Three times it was running at a drawn gun with a dashing grab from 241 to 400 pixels away. Asked again in the same three spots and played out against what he did there, 0.0.22 still picks the grab and is hit for 108, 120 and 468; 0.0.23 jumps, dashes or kicks and takes nothing.
+
+Combos are unchanged: 227 damage against 228 on 15 openings (-1, give or take 32).
+
+Tried and dropped, for want of a gain:
+
+- a search twice as wide: -22 damage a combo, give or take 24, on 20 openings;
+- working out the combo for every way the rival can send himself rather than the likeliest one: +7, give or take 13, on 18 openings;
+- making slow spells more cautious: in real matches they are not overrated. Conjure Storm brought in 185 health on average when thrown while free to act (5 times), Flame Wave broke even (12 times).
+
 ### 0.0.22 against 0.0.19
 
 Twenty mirror matches at 120 lines a turn, on fresh draws, all of them counted:
