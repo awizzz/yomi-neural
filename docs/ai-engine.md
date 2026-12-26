@@ -15,6 +15,7 @@ Code: `src/mod/YomiNeural/brain/`.
 | `ComboFinder.gd` | works a combo out, hit by hit |
 | `ComboBook.gd` | which hits lead to more hits, learned from every line played out |
 | `Judge.gd` | puts a number on the resulting position |
+| `Experience.gd` | what playing taught a character about its own moves |
 | `Switches.gd` | the switches next to the moves (fly, orb, armour, juke...): which ones pay, and the obvious ones |
 | `Mixer.gd` | turns the table into one pick |
 
@@ -93,6 +94,24 @@ What each hit leads to goes into `ComboBook.gd`, so the reflexes learn that a ja
 Past the first pair of actions, instinct plays both sides. That is fine while one of them is helpless. It is not once a fighter can act while the other is tied up in a slow move: a person sees the move coming and picks the best answer, instinct does not. So the score is noted at that moment, and whatever is gained past it counts for a fifth, 600 hit points at most. The same goes the other way round for losses, and it holds whether the one who cannot act is tied up in a move or being hit. When both get their say one after the other, the first casts doubt on all that follows. The search for a combo stops at that point as well: past it, it would only pick the most flattering guess.
 
 The fifth comes from 1016 actions in 13 online matches, each played out against what the rival really did and compared with what followed. Free to act, the AI expected 111 hit points on average from such gains and got 8. With the correction, the link between the score of an option and what it really brought went from 0.15 to 0.28 (0.18 to 0.37 on the AI's own moves).
+
+### What experience adds
+
+Simulations get some moves wrong in the same way every time. `tools/arena.py --lessons Cowboy --trials 1500` finds out which: two AIs play on from random situations, sometimes picking another option than their favourite, and every choice is compared with the health both sides really won or lost over the next 120 ticks. A ridge regression then gives each move its own correction, small when the move was seldom seen. `Experience.gd` adds it to the score of that move, with one table for a rival who is free to act and one for a rival who is not.
+
+Only the Cowboy has a table so far, from 19385 choices. The strongest corrections:
+
+| Rival free to act | Points | Rival helpless | Points |
+| --- | ---: | --- | ---: |
+| Impale teleport | -114 | Waiting | -57 |
+| Upward swipe | -56 | Grab | -50 |
+| Tech roll | -42 | Air dash | -46 |
+| Dash forward | +53 | Vertical slash | +46 |
+| Spot dodge | +39 | Dash forward | +39 |
+
+Most of those scraps were Cowboy against Cowboy. A table learned on these alone was checked on the scraps against the other four: 0.53 of it holds, give or take 0.14, while the rival is free to act, and all of it (0.97, give or take 0.40) while he is not. So it counts for 55% there in the first case.
+
+The bench used for this table was a rougher version of the tool, played at 60 lines a turn.
 
 ## Reading the opponent
 

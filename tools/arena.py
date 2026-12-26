@@ -10,6 +10,7 @@ ends up here.
     python tools/arena.py ... --a search:60 --b habit:zone
     python tools/arena.py ... --check-prediction
     python tools/arena.py ... --setups Wizard:Orb,Robot:LOIC
+    python tools/arena.py ... --lessons Cowboy --trials 1500
 
 Players: search:<lines per turn>, level:<difficulty>, heuristic:<difficulty>,
 random, habit:<grab|block|zone|idle>.
@@ -24,13 +25,18 @@ import shutil
 import subprocess
 import sys
 import time
+from collections import Counter
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "tools" / "arena"
 BENCH = "yomi_neural_arena"
 DEFAULT_WORK = Path.home() / ".cache" / "yomi-neural-arena"
-REPORTS = ("RESULT", "PREDICTION", "DIFFERENT", "ERROR ", "SETUP ", "tick ")
+REPORTS = ("RESULT", "PREDICTION", "DIFFERENT", "ERROR ", "SETUP ", "DECISION", "tick ")
+# Moves seen less often than this are left alone, and it takes about this many
+# sightings before a move counts for half of what it seems to be worth.
+SEEN_ENOUGH = 10
+DOUBT = 100.0
 SCENE = """[gd_scene load_steps=2 format=2]
 
 [ext_resource path="res://{bench}/{name}.gd" type="Script" id=1]
@@ -78,7 +84,7 @@ def prepare(game: Path, godot: str, work: Path, refresh: bool) -> Path:
     for source, target in ((ROOT / "src/mod/YomiNeural", "YomiNeural"), (SCRIPTS, BENCH)):
         shutil.rmtree(project / target, ignore_errors=True)
         shutil.copytree(source, project / target)
-    for name in ("arena", "prediction", "setups"):
+    for name in ("arena", "prediction", "setups", "lessons"):
         scene = SCENE.format(bench=BENCH, name=name)
         (project / BENCH / f"{name}.tscn").write_text(scene, encoding="utf-8")
     return project
@@ -164,6 +170,58 @@ def summarize(lines: list[str], a: str, b: str) -> None:
     )
 
 
+def learn(lines: list[str]) -> None:
+    """How much better or worse each move does than expected, everything else equal.
+
+    A ridge regression: a move seen a few times is pulled towards "as expected".
+    """
+    decisions = [json.loads(line[9:]) for line in lines if line.startswith("DECISION ")]
+    for helpless in (False, True):
+        chosen = [each for each in decisions if each["helpless"] == helpless]
+        seen = Counter(each["name"] for each in chosen)
+        moves = sorted(name for name, times in seen.items() if times >= SEEN_ENOUGH)
+        rivals = sorted({each["rival"] for each in chosen})
+        size = 1 + len(rivals) + len(moves)
+        left = [[0.0] * size for _ in range(size)]
+        right = [0.0] * size
+        for each in chosen:
+            row = {0: max(-400.0, min(400.0, each["expected"]))}
+            row[1 + rivals.index(each["rival"])] = 1.0
+            if each["name"] in moves:
+                row[1 + len(rivals) + moves.index(each["name"])] = 1.0
+            for index, value in row.items():
+                right[index] += value * each["got"]
+                for other, factor in row.items():
+                    left[index][other] += value * factor
+        for index in range(size):
+            left[index][index] += DOUBT if index > len(rivals) else 1e-6
+        worth = solve(left, right)
+        print(f"\nrival {'helpless' if helpless else 'free'}: {len(chosen)} decisions")
+        if not moves or worth[0] <= 0.1:
+            print("  not enough to learn from")
+            continue
+        learned = zip(worth[1 + len(rivals) :], moves, strict=True)
+        for value, name in sorted(learned):
+            print(f"  {name:24s} {value / worth[0]:+5.0f}   seen {seen[name]} times")
+
+
+def solve(left: list[list[float]], right: list[float]) -> list[float]:
+    rows = [[*row, value] for row, value in zip(left, right, strict=True)]
+    for index in range(len(rows)):
+        best = max(range(index, len(rows)), key=lambda other: abs(rows[other][index]))
+        rows[index], rows[best] = rows[best], rows[index]
+        head = rows[index]
+        for row in rows[index + 1 :]:
+            share = row[index] / head[index]
+            for column in range(index, len(head)):
+                row[column] -= share * head[column]
+    result = [0.0] * len(rows)
+    for index in reversed(range(len(rows))):
+        known = sum(rows[index][other] * result[other] for other in range(index + 1, len(rows)))
+        result[index] = (rows[index][-1] - known) / rows[index][index]
+    return result
+
+
 def mean(results: list[dict], key: str) -> float:
     return sum(result[key] for result in results) / len(results)
 
@@ -183,7 +241,8 @@ def main() -> None:
     parser.add_argument("--trace", action="store_true", help="print every turn")
     parser.add_argument("--check-prediction", action="store_true")
     parser.add_argument("--setups", help="what these are worth: Wizard:Orb,Robot:LOIC...")
-    parser.add_argument("--trials", type=int, default=80, help="scraps played for each setup")
+    parser.add_argument("--lessons", help="how the moves of this character really turn out")
+    parser.add_argument("--trials", type=int, default=80, help="scraps played")
     parser.add_argument("--bars", type=int, default=3, help="super bars at the start of a scrap")
     args = parser.parse_args()
     godot = shutil.which(args.godot)
@@ -201,6 +260,10 @@ def main() -> None:
     if args.setups:
         scraps = {"setups": args.setups, "trials": args.trials, "bars": args.bars}
         run(project, godot, work, "setups", scraps)
+        return
+    if args.lessons:
+        scraps = {"character": args.lessons, "trials": args.trials, "first": args.first}
+        learn(run(project, godot, work, "lessons", scraps))
         return
     options.update(a=args.a, b=args.b)
     if args.trace:

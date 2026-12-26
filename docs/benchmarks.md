@@ -40,6 +40,36 @@ When the human was in the middle of a move (31 turns), its picks are worth 8 hit
 
 Pricing bursts higher so they are saved for long combos was tried on 49 real turns and dropped: above the current price the AI hardly bursts at all, and its bursts save 32 hit points each on average.
 
+### 0.0.24 against 0.0.23, Cowboy only
+
+The Cowboy now corrects his simulations with what he learned from playing, see `docs/ai-engine.md`. Matches are too noisy to judge that, so most of the test is made of scraps: a random situation, 240 ticks, health won minus health lost by the new version. Every version tried is listed.
+
+Against the 0.0.23 Cowboy:
+
+| | Lines a turn | Scraps | Health per scrap |
+| --- | ---: | ---: | ---: |
+| First table, from 502 scraps | 60 | 565 | +40, give or take 16 |
+| Second table, from 1204 scraps | 150 | 36 | +137, give or take 68 |
+| Released table, from 1475 scraps | 150 | 53 | +116, give or take 57 |
+| Same, a move that was just used counting less | 150 | 22 | -29, give or take 92 |
+
+Ten full matches with the released table at 60 lines a turn: 7 won, +346 health, give or take 174.
+
+Against the other four, all still on 0.0.23, the same situations were played by both Cowboys at 60 lines a turn. New minus old:
+
+| | Situations | Health per scrap |
+| --- | ---: | ---: |
+| Second table, at full strength | 77 | -17, give or take 51 |
+| Released table, at 55% | 69 | +105, give or take 56 |
+| Same, a move that was just used counting less | 33 | -5, give or take 64 |
+| All | 179 | +32, give or take 33 |
+
+Clearly better against himself, probably a little better against the others. Counting a repeated move for less was meant for people who catch on; it gained nothing here and was dropped.
+
+What this does not show: how it does against people. The AIs in these scraps do not learn from each other within a scrap, and the Cowboy now dashes forward for about a fifth of his free turns.
+
+Also tried on those scraps, without a gain: leaning on the worst answer rather than the average, new weights for what `Judge.gd` counts, lessons that depend on distance, meter or the state of the rival.
+
 ### 0.0.23 against 0.0.22
 
 Twenty mirror matches at 120 lines a turn, on fresh draws: 8 won, +28 health a match, give or take 174. Even. The AI's own Cowboy hardly ever shoots, so these matches say nothing about what the change is for, only that nothing broke.

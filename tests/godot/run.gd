@@ -156,6 +156,7 @@ func _init() -> void:
 		"a_variant_is_not_trusted_where_it_was_not_tried",
 		"what_comes_after_their_turn_is_a_guess",
 		"nobody_acts_before_they_land",
+		"the_cowboy_plays_what_he_learned",
 		"a_full_gauge_is_cheap_to_spend",
 		"profiles_get_stronger",
 		"old_configs_move_to_the_search",
@@ -553,6 +554,32 @@ func test_nobody_acts_before_they_land() -> void:
 	check(judge.ticks_until_free(rival) > 30, "someone knocked off their feet stays helpless in the air")
 	rival.state.knockdown = false
 	check(judge.ticks_until_free(rival) == 7, "otherwise hitstun decides")
+
+
+func test_the_cowboy_plays_what_he_learned() -> void:
+	var experience = make("brain/Experience.gd")
+	var cowboy = FakeCowboy.new()
+	cowboy.filename = "res://characters/swordandgun/SwordGuy.tscn"
+	var twin = FakeCowboy.new()
+	twin.filename = cowboy.filename
+	var stranger = FakeCowboy.new()
+	check(experience.lessons(stranger, cowboy).empty(), "nothing is known about a stranger")
+	var known = experience.lessons(cowboy, twin)
+	check(known["ImpaleTeleport"] < 0.0, "impaling a rival who is free disappoints")
+	var elsewhere = experience.lessons(cowboy, stranger)
+	check(elsewhere["ImpaleTeleport"] > known["ImpaleTeleport"], "lessons weigh less elsewhere")
+	twin.busy_interrupt = true
+	check(experience.lessons(cowboy, twin)["VSlash"] > 0.0, "a combo has lessons of its own")
+
+	var brain = make("brain/Strategist.gd")
+	brain._rows = [
+		{"name": "ImpaleTeleport", "prior": 0.0, "kind": "strike"},
+		{"name": "DashForward", "prior": 0.0, "kind": "move"},
+	]
+	check(brain._rank([0, 1], [[30.0], [10.0]], [1.0])[0][1] == 0, "the simulations decide")
+	brain.lessons = known
+	check(brain._rank([0, 1], [[30.0], [10.0]], [1.0])[0][1] == 1, "unless experience says otherwise")
+	brain.release()
 
 
 func test_the_orb_is_sent_after_the_rival() -> void:

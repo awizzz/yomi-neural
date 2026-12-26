@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.0.24
+
+- the Cowboy learns from playing: 1475 scraps showed which of his moves turn out better or worse than the simulations say, and the AI now takes that into account. The Impale teleport it threw all the time is worth far less than it thought, dashing in and spot dodging are worth more. The other four play as before;
+- `tools/arena.py --lessons` does the same for any character.
+
 ## 0.0.23
 
 - a drawn gun is taken seriously: the AI used to run at a Cowboy with a dashing grab from the other side of the stage, take the bullet, and count on him doing something silly next;

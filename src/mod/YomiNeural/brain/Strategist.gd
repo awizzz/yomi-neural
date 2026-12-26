@@ -21,6 +21,7 @@ const Reflexes = preload("Reflexes.gd")
 const OptionBuilder = preload("OptionBuilder.gd")
 const Mixer = preload("Mixer.gd")
 const Switches = preload("Switches.gd")
+const Experience = preload("Experience.gd")
 
 const HORIZON := 60
 const COMBO_HORIZON := 130
@@ -81,6 +82,7 @@ var reflexes = Reflexes.new()
 var switches = Switches.new()
 var builder = OptionBuilder.new()
 var mixer = Mixer.new()
+var experience = Experience.new()
 
 var simulations_allowed := 90
 var frame_msec := 12.0
@@ -114,6 +116,8 @@ var _line := []
 # When each side first got to choose while the other could not, in that order:
 # [whose turn, the score at that point].
 var says := []
+# What experience adds to each move this turn.
+var lessons := {}
 var _sharpened := {}
 var _thorough := false
 var _plan_ahead := {}
@@ -179,6 +183,7 @@ func decide(source_game, player_id: int, habits: Dictionary = {}, known_moves: D
 	var me = sim.base.get_player(my_id)
 	var rival = sim.base.get_player(their_id)
 	judge.begin_turn(me, rival)
+	lessons = experience.lessons(me, rival)
 	var usual_di = known_moves.get("di", [])
 	reflexes.rival_id = their_id
 	reflexes.rival_di = usual_di[0] if not usual_di.empty() else []
@@ -802,12 +807,14 @@ func _best_of(rows: Array, count: int) -> Array:
 	return result
 
 
-# [value, row] pairs, best first. The prior only breaks ties between options
-# that lead to the same place.
+# [value, row] pairs, best first. Experience corrects what the simulations tend
+# to get wrong. The prior only breaks ties between options that lead to the same
+# place.
 func _rank(rows: Array, grid: Array, weights: Array) -> Array:
 	var ranked = []
 	for index in range(rows.size()):
 		var value = _rows[rows[index]]["prior"] * 0.02 - _staleness(_rows[rows[index]])
+		value += lessons.get(_rows[rows[index]]["name"], 0.0)
 		for column in range(weights.size()):
 			value += grid[index][column] * weights[column]
 		ranked.append([value, rows[index]])
