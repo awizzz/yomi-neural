@@ -16,6 +16,8 @@ const GAME_SCENE_PATH := "res://Game.tscn"
 const KEPT_HISTORY := 6
 const PRIMITIVES := [TYPE_NIL, TYPE_BOOL, TYPE_INT, TYPE_REAL, TYPE_STRING]
 const GHOST_OWNED := ["is_ghost", "initialized", "_init_hook_fired", "id", "dummy"]
+const VECTORS := [TYPE_VECTOR2, TYPE_COLOR]
+const REBUILT := ["data", "obj_data", "spawn_data"]
 const StatesView = preload("StatesView.gd")
 
 var owner_node = null
@@ -30,6 +32,10 @@ var _source_id := 0
 var _source_tick := -1
 var _history_size := {1: 0, 2: 0}
 var _undeclared := {1: [], 2: []}
+# The same, by script, for projectiles and for the moves being played.
+var _forgotten := {}
+# What the game copies of each script, see _declare().
+var _declared := {}
 var _views := {1: StatesView.new(), 2: StatesView.new()}
 var _work_is_stale := true
 var _kept_is_stale := true
@@ -152,6 +158,7 @@ func rewind() -> void:
 func keep() -> void:
 	mute()
 	_note_changes()
+	_declare(work)
 	if _kept_is_stale:
 		_copy_all(work, kept)
 		_kept_is_stale = false
@@ -299,6 +306,31 @@ func _copy_all(from, to) -> void:
 	stats["full_copy_usec"] += OS.get_ticks_usec() - started
 
 
+# The game lists what is to be copied of a projectile when it is thrown, but not
+# for one thrown inside a ghost: a bullet that had bounced got its damage back.
+func _declare(ghost) -> void:
+	for object in ghost.objects:
+		if not is_instance_valid(object) or object.disabled:
+			continue
+		for state in object.state_machine.states_map.values():
+			if state.property_list.empty():
+				state.property_list = _declared_variables(state)
+				for hitbox in state.all_hitbox_nodes:
+					hitbox.property_list = _declared_variables(hitbox)
+
+
+func _declared_variables(node) -> PoolStringArray:
+	var script = node.get_script()
+	if not _declared.has(script):
+		var names = PoolStringArray()
+		for property in script.get_script_property_list():
+			var value = node.get(property.name)
+			if value != null and (typeof(value) in PRIMITIVES or typeof(value) in VECTORS):
+				names.append(property.name)
+		_declared[script] = names
+	return _declared[script]
+
+
 func _copy_changed(from, to, changes: Array) -> void:
 	var started = OS.get_ticks_usec()
 	var maps = {}
@@ -372,12 +404,84 @@ func _settle(from, to) -> void:
 		copy.queued_action = null
 		copy.queued_data = null
 		copy.queued_extra = null
+		# The Cowboy adds a move to this list every time he is copied.
+		if copy.HOLD_RESTARTS.size() > original.HOLD_RESTARTS.size():
+			copy.HOLD_RESTARTS = original.HOLD_RESTARTS.duplicate()
 		var machine = copy.state_machine
+		_settle_state(original.current_state(), machine)
+		_copy_forgotten(original.current_state(), machine.state)
 		var size = machine.states_stack.size()
 		if size > KEPT_HISTORY:
 			machine.states_stack = machine.states_stack.slice(size - KEPT_HISTORY, size - 1)
 		if to == work:
 			_history_size[id] = machine.states_stack.size()
+	for original in from.objects:
+		if is_instance_valid(original) and not original.disabled:
+			var copy = to.objs_map.get(original.obj_name)
+			if copy != null:
+				_settle_object(original, copy, to)
+
+
+# A copy enters the move all over again. When the opponent has changed sides since,
+# an air dash forward turns into one backwards on the way in.
+func _settle_state(played, machine) -> void:
+	if machine.state.name == played.name:
+		return
+	machine.state.active = false
+	machine.state = machine.states_map[played.name]
+	machine.state.active = true
+	machine.state.data = _copy(played.data)
+	machine.states_stack[machine.states_stack.size() - 1] = machine.state
+
+
+# The game looks up whose projectile it is before the copy knows, so every one of
+# them ends up belonging to player 1. Its damage depends on the owner's combo.
+func _settle_object(original, copy, to) -> void:
+	copy.fighter_owner = to.get_player(original.id)
+	copy.disabled = false
+	_copy_forgotten(original, copy)
+	var state = original.current_state()
+	var twin = copy.current_state()
+	_copy_forgotten(state, twin)
+	twin.queued_state = state.queued_state
+
+
+# The game copies what had a simple value when the match was loaded. What a move
+# or a projectile works out later on is lost: the way a missile faces, where a
+# spell will land...
+func _copy_forgotten(original, copy) -> void:
+	var script = original.get_script()
+	if script != copy.get_script():
+		return
+	if not _forgotten.has(script):
+		_forgotten[script] = _forgotten_variables(original)
+	for name in _forgotten[script]:
+		var value = original.get(name)
+		if typeof(value) in PRIMITIVES:
+			copy.set(name, value)
+		elif value is Dictionary and _is_plain(value):
+			copy.set(name, value.duplicate())
+
+
+func _forgotten_variables(original) -> Array:
+	var names = []
+	var known = original.get("state_variables")
+	if known == null:
+		known = Array(original.property_list)
+	for property in original.get_script().get_script_property_list():
+		var name = str(property.name)
+		if name in known or name in GHOST_OWNED or name.begins_with("_c_") or name in REBUILT:
+			continue
+		if typeof(original.get(name)) in PRIMITIVES or original.get(name) is Dictionary:
+			names.append(name)
+	return names
+
+
+func _is_plain(value: Dictionary) -> bool:
+	for key in value:
+		if not typeof(key) in PRIMITIVES or not typeof(value[key]) in PRIMITIVES:
+			return false
+	return true
 
 
 # Same bookkeeping as Game.process_tick() when a turn opens: the other player
