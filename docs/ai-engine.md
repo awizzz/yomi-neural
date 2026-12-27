@@ -24,7 +24,7 @@ Code: `src/mod/YomiNeural/brain/`.
 1. **Scout.** Every option of ours against the answer to expect first, then every answer of theirs against the best of those options.
 2. **Compare.** The most likely and most dangerous answers become the columns. The promising options meet all of them, the weakest dropping out along the way.
 3. **Refine.** Look for a counter to the favourite among the answers left out, compare the follow-ups of the leading options one by one, try the favourite with and without a free cancel. Again if the favourite changed.
-4. **Pick.** The answers are weighted 60% by what this opponent tends to do, 40% by what they should do against us (regret matching). Options within a few hit points of the best are drawn at random.
+4. **Pick.** The answers are weighted 90% by what people tend to do, 10% by what they should do against us (regret matching). Options within a few hit points of the best are drawn at random. Until 0.0.25 perfect play counted for 40%: against real answers that cost more than it saved, see `docs/benchmarks.md`.
 
 Against someone in the middle of a move there is less to guess: they can only finish it or cancel it. In seven recorded matches they cancelled 5 times out of 41. A cancel starts from that weight, then follows what this opponent does.
 

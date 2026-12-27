@@ -56,8 +56,10 @@ const THEIRS := 2
 # Working out a combo: answers to be ready for, lines checked against them.
 const COMBO_COLUMNS := 4
 const COMBOS_CHECKED := 4
-# How far to trust that the rival plays perfectly rather than like before.
-const CAUTION := 0.4
+# How far to believe that the rival plays perfectly. People do not: on 479 turns
+# of 20 online matches, a move picked at 0.4 brought in 20 hit points against what
+# they really did, and 27 at 0.1.
+const CAUTION := 0.1
 const STALE_COST := 3.0
 const RECENT_KEPT := 5
 const UNTRIED := -100000.0

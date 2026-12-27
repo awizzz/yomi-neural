@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.0.26
+
+- the AI no longer plays as if its rival always found the best answer. On 479 turns of 20 online matches, against what people really did, its picks bring in 27 hit points a turn instead of 20;
+- projectiles are simulated the way they really behave: a bullet, an orb or an explosion hitting in the middle of a combo did 7 to 19 damage too many, and a missile fired to the left was thought to turn right;
+- a dash through the opponent is no longer mistaken for a dash backwards when the turn starts halfway through it.
+
+In duels against 0.0.25 it comes out even, see `docs/benchmarks.md`.
+
 ## 0.0.25
 
 - the AI plays for the win, not for the knockout. What an exchange is worth is now a chance to win, worked out from real matches: ahead, it stops gambling its lead on one hit;

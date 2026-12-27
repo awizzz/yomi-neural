@@ -40,6 +40,37 @@ When the human was in the middle of a move (31 turns), its picks are worth 8 hit
 
 Pricing bursts higher so they are saved for long combos was tried on 49 real turns and dropped: above the current price the AI hardly bursts at all, and its bursts save 32 hit points each on average.
 
+### 0.0.26 against 0.0.25
+
+Duels between two versions say little about how either does against people, so this one was judged on people first. On every turn of 20 online matches where both sides were free to act, the options of the AI were played out against the likely answers and against what the rival really did. That makes one large table on which any way of picking can be tried.
+
+| Weight on perfect play | Hit points won per turn, 479 turns |
+| --- | ---: |
+| 100% | 7.7 |
+| 40%, as in 0.0.25 | 19.5 |
+| 20% | 24.9 |
+| 10%, as in 0.0.26 | 27.1 |
+| 0% | 27.8 |
+| Knowing the answer beforehand | 96 |
+
+0.0.26 minus 0.0.25: +7.6, give or take 3.7 when each match counts as one draw. 11 matches of 20 gain, and most of it comes from the five played with 0.0.25: +19.5 a turn there, +2.5 on the older ones.
+
+This sees one exchange at a time, and the answers were given to another version. A person could also learn to read a less careful AI over a match; nothing here would show it.
+
+In mirror duels at 60 lines a turn, 120 to 700 health, with none of the weight on perfect play or nearly (5%): 42 of 87 won, 48%, give or take 5. Even.
+
+Forecasts were checked on 1663 turns of 21 online matches, comparing the fighters and everything on the stage a turn later. 0.0.25 is wrong on ten, 0.0.26 on seven. The three that are gone were the damage of projectiles in combos. Of the seven left, six are the meter on the first ticks of a match, which the bench does not reproduce, and one is where the Cowboy's image stands.
+
+Tried on the same table or on what followed in the matches, without a gain:
+
+- learning from the matches which answers people give, by kind of move, by what each would win them, by habit or by how popular a move is: it predicts them a little better (log-likelihood -2.25 against -2.48 for chance) and wins nothing. What people do next is close to a draw;
+- playing safer or bolder, capping large gains, a bonus for setups, dropping the counters;
+- averaging twelve hesitant playouts instead of one: the link with what really followed goes from 0.60 to 0.61;
+- other values for how far a simulation is believed, and new weights for the score: those in use are the best found;
+- a value of the position learned from 4000 turns: it explains 1% of what follows;
+- longer searches in combos: 197 damage at 600 lines a turn against 204 at 150 (-7, give or take 13), on 47 openings of those matches played on until the rival is free;
+- picking the first hit of a combo by how it does against every direction the rival can go: -11 damage, give or take 12, on 49 openings.
+
 ### 0.0.25 against 0.0.24
 
 An online match lost from 683 health against 154 is what started this: a burst spent on a knockout that never came, then an Impale at a rival who was free to parry it. Same match, same turns: 0.0.25 keeps its burst in the first case and picks something else than the Impale in the second. It still spends the other burst of that match, the one that cancels a missed uppercut.
